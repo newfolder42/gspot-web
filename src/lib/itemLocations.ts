@@ -7,6 +7,7 @@ import { eventBus } from '@/lib/eventBus';
 import { pointInRing, type Ring } from '@/lib/geo';
 import { haversineMeters } from '@/lib/gpsPhotoGuessScore';
 import { grantItemToUser } from '@/lib/inventory';
+import { isGuessLootThrottled, recordGuessLocation } from '@/lib/postLocations';
 import type { FoundItemType } from '@/types/item';
 import type { ItemFoundEvent } from '@/types/events/item-found';
 
@@ -171,18 +172,105 @@ function rollLoot(loot: LootRow[]): string[] {
 }
 
 /**
- * Grants whatever the user found by posting at these coordinates, and announces it.
- *
- * Runs inline in the post-creation path (web action and mobile API alike) so the client
- * can show the find immediately; the `item:found` event carries the notification and the
- * achievement update over to gspot-services. Items the user already holds are silently
- * skipped — a location keeps giving to new finders forever, but never twice to the same
- * person.
+ * Rolls the loot of every item location the coordinates fall in, grants what was won and
+ * announces it. The shared core of a post find and an on-site guess find: the caller says
+ * where the find is attached (`postId` is the post the event names, `sourceDetails` is what
+ * `user_items.source_details` remembers besides the location) and writes the overlay rows.
  *
  * The loot belongs to groups, not to locations: every active group any matched location is
  * a member of is rolled, once each however many of its locations matched. An item that
  * several rolled groups offer is still granted once per find — a stackable one goes up by
- * one, not by the number of groups that listed it.
+ * one, not by the number of groups that listed it. Items the user already holds are silently
+ * skipped — a location keeps giving to new finders forever, but never twice to the same
+ * person.
+ *
+ * Throws on failure; the public wrappers below swallow it, because a failure here must
+ * never fail the post or the guess.
+ */
+async function rollAndGrantItems({
+  userId,
+  userAlias,
+  postId,
+  coordinates,
+  sourceDetails,
+}: {
+  userId: number;
+  userAlias: string;
+  postId: number;
+  coordinates: Coordinates | null;
+  sourceDetails: Record<string, unknown>;
+}): Promise<FoundItemType[]> {
+  if (
+    !coordinates ||
+    !Number.isFinite(coordinates.latitude) ||
+    !Number.isFinite(coordinates.longitude)
+  ) {
+    return [];
+  }
+
+  const candidates = await getCandidateLocations(coordinates);
+  const matched = candidates.filter((location) => containsPoint(location, coordinates));
+  if (matched.length === 0) return [];
+
+  const groups = await getMatchedGroups(matched);
+  if (groups.size === 0) return [];
+
+  // Out-of-season entries are filtered out here, so a group whose whole loot table is
+  // out of season simply gives nothing today.
+  const loot = await getLootTable([...groups.keys()]);
+
+  // Every group is rolled, but an item is won once per find: the first group (lowest id)
+  // to hand it out is the one credited, the rest are ignored for that alias.
+  const wins = new Map<string, { groupId: number; location: LocationRow }>();
+  for (const [groupId, location] of groups) {
+    const entries = loot.get(groupId);
+    if (!entries || entries.length === 0) continue;
+
+    for (const alias of rollLoot(entries)) {
+      if (!wins.has(alias)) wins.set(alias, { groupId, location });
+    }
+  }
+
+  const found: FoundItemType[] = [];
+  for (const [alias, { groupId, location }] of wins) {
+    // null means a unique item the user already had — nothing more to give for it.
+    // A stackable item always comes back, with its raised count.
+    const item = await grantItemToUser(userId, alias, 'found', {
+      ...sourceDetails,
+      locationId: location.id,
+      groupId,
+    });
+    if (!item) continue;
+
+    found.push(item);
+    await query(`update item_locations set found_count = found_count + 1 where id = $1`, [
+      location.id,
+    ]);
+
+    await eventBus.publish('item', 'found', {
+      userId,
+      userAlias,
+      postId,
+      itemAlias: item.alias,
+      itemName: item.name,
+      itemQuality: item.quality,
+      itemIconUrl: item.iconUrl,
+      itemCount: item.count,
+      locationId: location.id,
+      locationName: location.name,
+    } as ItemFoundEvent);
+  }
+
+  return found;
+}
+
+/**
+ * Grants whatever the user found by posting at these coordinates, and announces it.
+ *
+ * Runs inline in the post-creation path (web action and mobile API alike) so the client
+ * can show the find immediately; the `item:found` event carries the notification and the
+ * achievement update over to gspot-services. The wins are attached to the post
+ * (`post_items`) for the overlay on its photo.
  *
  * Never throws: a failure here must not fail the post.
  */
@@ -198,66 +286,13 @@ export async function grantItemsForPost({
   coordinates: Coordinates | null;
 }): Promise<FoundItemType[]> {
   try {
-    if (
-      !coordinates ||
-      !Number.isFinite(coordinates.latitude) ||
-      !Number.isFinite(coordinates.longitude)
-    ) {
-      return [];
-    }
-
-    const candidates = await getCandidateLocations(coordinates);
-    const matched = candidates.filter((location) => containsPoint(location, coordinates));
-    if (matched.length === 0) return [];
-
-    const groups = await getMatchedGroups(matched);
-    if (groups.size === 0) return [];
-
-    // Out-of-season entries are filtered out here, so a group whose whole loot table is
-    // out of season simply gives nothing today.
-    const loot = await getLootTable([...groups.keys()]);
-
-    // Every group is rolled, but an item is won once per find: the first group (lowest id)
-    // to hand it out is the one credited, the rest are ignored for that alias.
-    const wins = new Map<string, { groupId: number; location: LocationRow }>();
-    for (const [groupId, location] of groups) {
-      const entries = loot.get(groupId);
-      if (!entries || entries.length === 0) continue;
-
-      for (const alias of rollLoot(entries)) {
-        if (!wins.has(alias)) wins.set(alias, { groupId, location });
-      }
-    }
-
-    const found: FoundItemType[] = [];
-    for (const [alias, { groupId, location }] of wins) {
-      // null means a unique item the user already had — nothing more to give for it.
-      // A stackable item always comes back, with its raised count.
-      const item = await grantItemToUser(userId, alias, 'found', {
-        postId,
-        locationId: location.id,
-        groupId,
-      });
-      if (!item) continue;
-
-      found.push(item);
-      await query(`update item_locations set found_count = found_count + 1 where id = $1`, [
-        location.id,
-      ]);
-
-      await eventBus.publish('item', 'found', {
-        userId,
-        userAlias,
-        postId,
-        itemAlias: item.alias,
-        itemName: item.name,
-        itemQuality: item.quality,
-        itemIconUrl: item.iconUrl,
-        itemCount: item.count,
-        locationId: location.id,
-        locationName: location.name,
-      } as ItemFoundEvent);
-    }
+    const found = await rollAndGrantItems({
+      userId,
+      userAlias,
+      postId,
+      coordinates,
+      sourceDetails: { postId },
+    });
 
     if (found.length > 0) {
       await attachItemsToPost(postId, found);
@@ -267,6 +302,65 @@ export async function grantItemsForPost({
     return found;
   } catch (err) {
     await logerror('grantItemsForPost error', [err]);
+    return [];
+  }
+}
+
+/**
+ * Grants whatever the user found by guessing a post on site ("ადგილზე გამოცნობა") — the
+ * photo's own GPS is rolled against the item locations exactly like a post photo's, and the
+ * wins ride on the guess's comment (`comment_items`) instead of on a post.
+ *
+ * Whether the guess was any good does not matter: being there is what finds things. What
+ * does matter is farming — a guess at a spot where the user guessed or posted within the
+ * same-location window (see `isGuessLootThrottled`) is still recorded but rolls nothing.
+ * The check runs before the guess's location is recorded, or the guess would block itself.
+ *
+ * Never throws: a failure here must not fail the guess.
+ */
+export async function grantItemsForGuess({
+  userId,
+  userAlias,
+  postId,
+  guessId,
+  commentId,
+  coordinates,
+}: {
+  userId: number;
+  userAlias: string;
+  /** The guessed post — what the item:found event and the stored source details name. */
+  postId: number;
+  guessId: number;
+  /** The guess's comment the wins attach to; without one there is nowhere to show them. */
+  commentId: number | null;
+  coordinates: Coordinates | null;
+}): Promise<FoundItemType[]> {
+  try {
+    const throttled = await isGuessLootThrottled({ userId, coordinates });
+    await recordGuessLocation({ userId, guessId, coordinates });
+    if (throttled) return [];
+
+    const found = await rollAndGrantItems({
+      userId,
+      userAlias,
+      postId,
+      coordinates,
+      sourceDetails: { postId, guessId, ...(commentId ? { commentId } : {}) },
+    });
+
+    if (found.length > 0) {
+      if (commentId) await attachItemsToComment(commentId, found);
+      await loginfo('items found on guess', {
+        userId,
+        postId,
+        guessId,
+        aliases: found.map((i) => i.alias),
+      });
+    }
+
+    return found;
+  } catch (err) {
+    await logerror('grantItemsForGuess error', [err]);
     return [];
   }
 }
@@ -292,6 +386,28 @@ async function attachItemsToPost(postId: number, found: FoundItemType[]): Promis
     );
   } catch (err) {
     await logerror('attachItemsToPost error', [err]);
+  }
+}
+
+/**
+ * Records what an on-site guess found, for the overlay on its comment photo
+ * (`comment_items`). Same shape and same reasoning as `attachItemsToPost`: one statement,
+ * drop order, and its own try/catch so a failure costs the comment its overlay but never
+ * swallows the "you found…" announcement.
+ */
+async function attachItemsToComment(commentId: number, found: FoundItemType[]): Promise<void> {
+  try {
+    const aliases = [...new Set(found.map((i) => i.alias))];
+    await query(
+      `insert into comment_items (comment_id, item_id, sort)
+       select $1, i.id, (t.ord - 1)::smallint
+         from unnest($2::varchar[]) with ordinality as t(alias, ord)
+         join items i on i.alias = t.alias
+       on conflict (comment_id, item_id) do nothing`,
+      [commentId, aliases]
+    );
+  } catch (err) {
+    await logerror('attachItemsToComment error', [err]);
   }
 }
 

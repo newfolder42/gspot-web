@@ -5,6 +5,7 @@ import { getCurrentUser } from '@/lib/session';
 import { canUserInteractWithPost } from '@/lib/post-access';
 import { logerror } from '@/lib/logger';
 import type { PostCommentType } from '@/types/post-comment';
+import type { ItemQuality, PostItemType } from '@/types/item';
 import type { PostImageVariants } from '@/types/post';
 import { canSeeCheckPhoto } from '@/types/hide-and-seek';
 import { eventBus } from '@/lib/eventBus';
@@ -25,6 +26,42 @@ function redactCheckPhoto(row: any, viewerId?: number | null): PostCommentType['
 
   const { imageUrl: _imageUrl, imageVariants: _imageVariants, ...visible } = metadata;
   return visible;
+}
+
+// The items each on-site guess found, from `comment_items` joined to the live catalog row —
+// like `fetchPostItems` in lib/posts.ts, the icon is read here and never stored on the
+// comment. Decoration only: a failed read is logged and the thread renders without it.
+async function fetchCommentItems(ids: number[]): Promise<Map<number, PostItemType[]>> {
+  const map = new Map<number, PostItemType[]>();
+  if (ids.length === 0) return map;
+
+  try {
+    const res = await query(
+      `select ci.comment_id, i.alias, i.name, i.description, i.icon_url, i.quality, i.stackable
+         from comment_items ci
+         join items i on i.id = ci.item_id
+        where ci.comment_id = any($1::int[])
+        order by ci.comment_id, ci.sort, ci.item_id`,
+      [ids]
+    );
+
+    for (const r of res.rows) {
+      const commentId = Number(r.comment_id);
+      const list = map.get(commentId) ?? [];
+      list.push({
+        alias: r.alias,
+        name: r.name,
+        description: r.description ?? null,
+        iconUrl: r.icon_url ?? null,
+        quality: (r.quality ?? 'common') as ItemQuality,
+        stackable: Boolean(r.stackable),
+      });
+      map.set(commentId, list);
+    }
+  } catch (err) {
+    await logerror('fetchCommentItems error', [err]);
+  }
+  return map;
 }
 
 export async function getPostComments(postId: number, currentUserId?: number | null): Promise<PostCommentType[]> {
@@ -63,6 +100,12 @@ export async function getPostComments(postId: number, currentUserId?: number | n
       [postId, currentUserId ?? 0]
     );
 
+    // Only an on-site guess's comment can carry items, so only those ids are looked up.
+    const photoGuessIds = res.rows
+      .filter(r => r.type === 'gps-photo-guess-comment')
+      .map(r => Number(r.id));
+    const commentItems = await fetchCommentItems(photoGuessIds);
+
     return res.rows.map(r => ({
       id: r.id,
       postId: r.post_id,
@@ -80,6 +123,7 @@ export async function getPostComments(postId: number, currentUserId?: number | n
       userVote: r.user_vote ?? null,
       rewards: r.rewards ?? [],
       userReward: r.user_reward ?? null,
+      ...(commentItems.get(Number(r.id)) ? { items: commentItems.get(Number(r.id)) } : {}),
       children: [],
     }));
   } catch (err) {
@@ -198,11 +242,12 @@ export async function createGuessComment({
   type?: 'gps-guess-comment' | 'gps-photo-guess-comment';
   imageUrl?: string;
   imageVariants?: PostImageVariants | null;
-}): Promise<void> {
+}): Promise<number | null> {
   try {
-    await query(
+    const res = await query(
       `insert into post_comments (post_id, user_id, body, type, metadata, guess_id)
-       values ($1, $2, '', $3, $4, $5)`,
+       values ($1, $2, '', $3, $4, $5)
+       returning id`,
       [
         postId,
         userId,
@@ -216,7 +261,9 @@ export async function createGuessComment({
         guessId,
       ]
     );
+    return Number(res.rows[0].id);
   } catch (err) {
     await logerror('createGuessComment error', [err]);
+    return null;
   }
 }

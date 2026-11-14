@@ -229,13 +229,18 @@ function CommentItem({
             ) : isGuess ? (
               <View className="mb-1">
                 {isPhotoGuess && item.metadata?.imageUrl ? (
-                  <ZoomableImage
-                    uri={item.metadata.imageVariants?.thumb ?? item.metadata.imageUrl}
-                    fullUri={item.metadata.imageUrl}
-                    title={`'${item.author} - გამოცნობა ადგილზე`}
-                    resizeMode="contain"
-                    className="w-44 h-32 rounded-md overflow-hidden border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 mb-1.5"
-                  />
+                  // The items overlay is a sibling of the zoomable photo, so tapping it
+                  // opens the loot window rather than the photo.
+                  <View className="relative w-44 h-32 mb-1.5">
+                    <ZoomableImage
+                      uri={item.metadata.imageVariants?.thumb ?? item.metadata.imageUrl}
+                      fullUri={item.metadata.imageUrl}
+                      title={`'${item.author} - გამოცნობა ადგილზე`}
+                      resizeMode="contain"
+                      className="w-full h-full rounded-md overflow-hidden border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800"
+                    />
+                    {item.items && item.items.length > 0 ? <PostItemsOverlay items={item.items} /> : null}
+                  </View>
                 ) : null}
                 <View className="flex-row items-center gap-3 bg-zinc-50 dark:bg-zinc-800/50 rounded px-2 py-1.5 self-start">
                   {item.metadata?.score != null ? (

@@ -1,4 +1,5 @@
 import type { PostImageVariants } from './post';
+import type { PostItemType } from './item';
 import type { RewardCountType } from './reward';
 import type { VoteValue } from './vote';
 
@@ -31,4 +32,6 @@ export type PostCommentType = {
   userVote?: VoteValue | null;
   rewards?: RewardCountType[];
   userReward?: string | null;
+  /** On-site guess comments only: what the guess photo found. Omitted, never empty. */
+  items?: PostItemType[];
 };

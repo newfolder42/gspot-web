@@ -101,7 +101,10 @@ export async function POST(req: NextRequest, context: Context) {
       return NextResponse.json({ error: 'GUESS_FAILED' }, { status: 403 });
     }
 
-    return NextResponse.json({ guess, distance, score });
+    // `foundItems` rides on the guess for the web action; the API reports it beside it, and
+    // leaves it out of `guess` so that object keeps the shape older builds know.
+    const { foundItems, ...guessFields } = guess;
+    return NextResponse.json({ guess: guessFields, distance, score, foundItems });
   } catch (err) {
     await logerror('POST /api/v1/posts/[id]/photo-guess error', { error: String(err) });
     return NextResponse.json({ error: 'SERVER_ERROR' }, { status: 500 });

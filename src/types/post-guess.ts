@@ -1,3 +1,5 @@
+import type { FoundItemType } from './item';
+
 export type PostGuessType = {
     id: number;
     postId: number;
@@ -8,6 +10,13 @@ export type PostGuessType = {
     score: number | null;
     distance: number | null;
 };
+
+/**
+ * An on-site ("ადგილზე") guess as the guesser gets it back: the guess plus whatever its
+ * photo's location handed out. Always present, empty when nothing was found — and empty on a
+ * repeat call that returns the guess made earlier, which never rolls again.
+ */
+export type PhotoGuessType = PostGuessType & { foundItems: FoundItemType[] };
 
 export type PostGuessMapPointType = {
     author: string;

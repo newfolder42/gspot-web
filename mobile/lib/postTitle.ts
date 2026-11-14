@@ -6,7 +6,7 @@
  * started refusing that would break them. Mirrors `src/lib/post-title.ts` on the web.
  */
 
-/** Three is the floor because real place names get that short ("ონი"). */
+/** Two is the floor: it rules out an empty or single-character title, nothing more. */
 export const MIN_POST_TITLE_LENGTH = 2;
 
 /** Characters as typed, not UTF-16 units, so an emoji counts once. */

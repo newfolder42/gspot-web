@@ -11,6 +11,13 @@ export type ChangelogEntry = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "v0.14.21",
+    date: "2026-11-14",
+    items: [
+      "ადგილზე გამოცნობისასაც შესაძ₾ოა ნივთების აღმოჩენა"
+    ],
+  },
+  {
     version: "v0.14.20",
     date: "2026-11-03",
     items: [

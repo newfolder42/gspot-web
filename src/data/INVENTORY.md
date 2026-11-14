@@ -170,6 +170,39 @@ those posts start without that item.
 A location correction (`postLocationDisputes`) does not touch `post_items`, same as it leaves
 the granted items in the bag.
 
+## Items on an on-site guess
+
+An on-site guess ("ადგილზე გამოცნობა") finds items too. The guess photo's own EXIF GPS — where
+the guesser stood — is rolled against the item locations by the same code as a post photo
+(`rollAndGrantItems` in `src/lib/itemLocations.ts`, reached through `grantItemsForGuess`), so
+groups, seasons, unique vs stackable and `found_count` behave exactly as above. **How good the
+guess was does not matter**; being there is what finds things. Only the on-site guess rolls —
+the map-pin guess has no real-world position. A repeat call for a post the user already
+guessed returns the earlier guess and rolls nothing.
+
+The wins are kept in `comment_items` (`comment_id`, `item_id`, `sort`) — `post_items` for the
+guess's comment, with the same rules: a reference read live from `items`, retired items stay
+shown, deleting the post cascades. They show over the comment's photo thumbnail
+(bottom-left, tap opens the loot window), web and Android. `getPostComments` attaches them as
+`items`, omitted rather than empty. The guesser also sees them in the guess dialog right
+after submitting (`foundItems` on the `photo-guess` response). `source_details` of the
+granted item carries `postId` (the guessed post), `guessId`, `commentId`, `locationId`,
+`groupId`; the `item:found` event names the guessed post, and its notification links to the
+bag like any other.
+
+**Farming guard.** Without a limit, stacking guesses at one item spot would pay out every
+time. Each on-site guess records where it was made (`user_guess_locations`, one row per
+guess). A guess inside the same small square as one of the user's own recent guesses **or
+posts** rolls no loot — the guess itself is never refused, only its loot skipped. The window
+and range are the post rule's (`project_settings.same_location_post_limit_minutes` /
+`same_location_post_range_m`; 0 switches the guard off). It is a separate table from
+`user_post_locations` so a guess never blocks the user's posts from that spot. The check runs
+before the guess's own location is recorded, and fails open if the lookup breaks.
+
+The guess coordinates come from the client (EXIF read on the device, or in the browser), the
+same trust a post's photo gets — a crafted API call can claim any spot. The guard limits how
+often that pays, not whether it is believed.
+
 ## Seasons
 
 A loot entry can be limited to one or more windows, in `item_location_item_periods`.

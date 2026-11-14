@@ -12,6 +12,7 @@ import UserLink from '@/components/common/user-link';
 import VoteButtons from '@/components/votes/vote-buttons';
 import RewardButton from '@/components/rewards/reward-button';
 import ImageLightbox from '@/components/common/image-lightbox';
+import PostItemsOverlay from '@/components/inventory/post-items-overlay';
 import { formatDistance } from '@/types/hide-and-seek';
 import { EyeIcon, CheckmarkCircleIcon, LockIcon } from '@/components/icons';
 
@@ -217,21 +218,28 @@ export default function PostComment({
             ) : isGuess ? (
               <div className="mb-1 space-y-1.5">
                 {isPhotoGuess && comment.metadata?.imageUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setLightboxOpen(true)}
-                    className="block w-52 h-40 rounded-md overflow-hidden border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 cursor-zoom-in"
-                    aria-label="გამოცნობის ფოტოს გახსნა"
-                    title="გახსნა"
-                  >
-                    <Image
-                      src={comment.metadata.imageVariants?.thumb ?? comment.metadata.imageUrl}
-                      alt="guess photo"
-                      width={208}
-                      height={160}
-                      className="w-full h-full object-contain"
-                    />
-                  </button>
+                  // The items sit beside the photo's button, not inside it: tapping them
+                  // opens the loot window, never the lightbox.
+                  <div className="relative w-52 h-40">
+                    <button
+                      type="button"
+                      onClick={() => setLightboxOpen(true)}
+                      className="block w-full h-full rounded-md overflow-hidden border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 cursor-zoom-in"
+                      aria-label="გამოცნობის ფოტოს გახსნა"
+                      title="გახსნა"
+                    >
+                      <Image
+                        src={comment.metadata.imageVariants?.thumb ?? comment.metadata.imageUrl}
+                        alt="guess photo"
+                        width={208}
+                        height={160}
+                        className="w-full h-full object-contain"
+                      />
+                    </button>
+                    {comment.items && comment.items.length > 0 && (
+                      <PostItemsOverlay items={comment.items} position="bottom-2 left-2" />
+                    )}
+                  </div>
                 )}
                 <div className="text-sm text-zinc-700 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800/50 rounded px-2 py-1.5 inline-flex items-center gap-2">
                   {comment.metadata?.score != null && (

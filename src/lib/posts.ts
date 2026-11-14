@@ -8,7 +8,7 @@ import { getBookmarkedPostIds } from './bookmarks';
 import { isInGeorgia } from './geo';
 import { logerror } from './logger';
 import type { PostType, GpsPostType, FeedPostType, HideAndSeekPostType, QuestCompletionPostType, PostImageVariants, PostSeoMetaType } from '@/types/post';
-import type { PostGuessMapDataType, PostGuessMapPointType, PostGuessType } from '@/types/post-guess';
+import type { PhotoGuessType, PostGuessMapDataType, PostGuessMapPointType, PostGuessType } from '@/types/post-guess';
 import { PostPublishedEvent } from '@/types/events/post-published';
 import { eventBus } from './eventBus';
 import { PostGuessedEvent } from '@/types/events/post-guessed';
@@ -16,7 +16,7 @@ import { createGuessComment } from '@/lib/comments';
 import { processUploadedPhoto } from '@/lib/image-pipeline';
 import { PostDeletedEvent } from '@/types/events/post-deleted';
 import { onSkipCooldownSql } from './guessSkips';
-import { getPostPhotoCoordinates, grantItemsForPost } from '@/lib/itemLocations';
+import { getPostPhotoCoordinates, grantItemsForGuess, grantItemsForPost } from '@/lib/itemLocations';
 import {
   checkSameLocationPostLimit,
   getContentCoordinates,
@@ -1448,14 +1448,15 @@ export async function createPhotoGuess(input: {
   distance: number;
   score: number;
   imageUrl: string;
-}): Promise<PostGuessType | null> {
+}): Promise<PhotoGuessType | null> {
   const user = await getCurrentUser();
   if (!user) return null;
   return createPhotoGuessForUser(user.userId, user.alias, input);
 }
 
 // Same as createPhotoGuess, by explicit user — shared by the web flow and /api/v1.
-// Idempotent: a user who already guessed this post gets their existing guess back.
+// Idempotent: a user who already guessed this post gets their existing guess back, with no
+// items — only the guess that was just made rolls loot.
 export async function createPhotoGuessForUser(
   userId: number,
   alias: string,
@@ -1466,7 +1467,7 @@ export async function createPhotoGuessForUser(
     score: number;
     imageUrl: string;
   }
-): Promise<PostGuessType | null> {
+): Promise<PhotoGuessType | null> {
   try {
     if (!(await canUserInteractWithPost(userId, postId))) return null;
 
@@ -1491,6 +1492,7 @@ export async function createPhotoGuessForUser(
         createdAt: r.created_at,
         distance: r.details?.distance ?? null,
         score: r.details?.score ?? null,
+        foundItems: [],
       };
     }
 
@@ -1514,7 +1516,20 @@ export async function createPhotoGuessForUser(
       [userId, storedUrl, JSON.stringify({ guessId, postId, ...(imageVariants ? { variants: imageVariants } : {}) })]
     );
 
-    await createGuessComment({ postId, userId, guessId, score, distance, type: 'gps-photo-guess-comment', imageUrl: storedUrl, imageVariants });
+    const commentId = await createGuessComment({ postId, userId, guessId, score, distance, type: 'gps-photo-guess-comment', imageUrl: storedUrl, imageVariants });
+
+    // The photo's own GPS is where the guesser stood, so it can find items like a post photo
+    // does — good guess or bad. Granted inline so the guesser sees the find at once; the
+    // follow-up notification comes from gspot-services. See grantItemsForGuess for the
+    // farming guard.
+    const foundItems = await grantItemsForGuess({
+      userId,
+      userAlias: alias,
+      postId,
+      guessId: Number(guessId),
+      commentId,
+      coordinates,
+    });
 
     await eventBus.publish('post', 'guessed', {
       postId: +postId,
@@ -1537,6 +1552,7 @@ export async function createPhotoGuessForUser(
       createdAt: data.rows[0].created_at,
       distance: distance,
       score: score,
+      foundItems,
     };
   } catch (err) {
     await logerror('createPhotoGuessForUser error', [err]);

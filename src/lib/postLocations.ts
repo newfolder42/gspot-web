@@ -175,6 +175,101 @@ export async function recordPostLocation({
 }
 
 /**
+ * Records where an on-site guess ("ადგილზე გამოცნობა") was made, so a repeat guess from the
+ * same spot soon after rolls no loot (see `isGuessLootThrottled`). Its own table, not
+ * `user_post_locations`: a guess must never start blocking the user's posts from that spot.
+ *
+ * Never throws — a failure here must not fail the guess.
+ */
+export async function recordGuessLocation({
+  userId,
+  guessId,
+  coordinates,
+}: {
+  userId: number;
+  guessId: number;
+  coordinates: Coordinates | null;
+}): Promise<void> {
+  try {
+    if (!isUsable(coordinates)) return;
+
+    await query(
+      `insert into user_guess_locations (user_id, guess_id, latitude, longitude)
+       values ($1, $2, $3, $4)
+       on conflict (guess_id) do nothing`,
+      [userId, guessId, coordinates.latitude, coordinates.longitude]
+    );
+  } catch (err) {
+    await logerror('recordGuessLocation error', [err]);
+  }
+}
+
+/**
+ * Whether an on-site guess at these coordinates is too close, in space and time, to this
+ * user's own recent guesses or posts to roll item loot. The guess itself is never refused —
+ * only its loot is skipped — so guessing a post stays free while stacking guesses on a spot
+ * that hands out items stops paying.
+ *
+ * Same window and square as the post rule (`project_settings`, see
+ * `checkSameLocationPostLimit` for why a square), and both tables are consulted so a post
+ * and a guess at one church cannot both pay out. Call it before recording the current
+ * guess, or the guess blocks itself.
+ *
+ * Fails open, like the post rule: a lookup that breaks must not take the loot away.
+ */
+export async function isGuessLootThrottled({
+  userId,
+  coordinates,
+}: {
+  userId: number;
+  coordinates: Coordinates | null;
+}): Promise<boolean> {
+  try {
+    if (!isUsable(coordinates)) return false;
+
+    const { sameLocationPostLimitMinutes, sameLocationPostRangeM } = await getProjectSettings();
+    if (sameLocationPostLimitMinutes <= 0 || sameLocationPostRangeM <= 0) return false;
+
+    const latPad = sameLocationPostRangeM / METERS_PER_DEGREE;
+    const lngPad =
+      sameLocationPostRangeM /
+      (METERS_PER_DEGREE * Math.max(Math.cos((coordinates.latitude * Math.PI) / 180), 0.01));
+
+    const params = [
+      userId,
+      sameLocationPostLimitMinutes,
+      coordinates.latitude - latPad,
+      coordinates.latitude + latPad,
+      coordinates.longitude - lngPad,
+      coordinates.longitude + lngPad,
+    ];
+
+    const res = await query(
+      `(select 1 from user_guess_locations
+         where user_id = $1
+           and created_at > now() - make_interval(mins => $2::int)
+           and latitude between $3 and $4
+           and longitude between $5 and $6
+         limit 1)
+       union all
+       (select 1 from user_post_locations
+         where user_id = $1
+           and created_at > now() - make_interval(mins => $2::int)
+           and latitude between $3 and $4
+           and longitude between $5 and $6
+         limit 1)
+       limit 1`,
+      params
+    );
+
+    return (res.rowCount ?? 0) > 0;
+  } catch (err) {
+    await logerror('isGuessLootThrottled error', [err]);
+    return false;
+  }
+}
+
+/**
  * The coordinates stored on an uploaded photo, read by content id.
  *
  * The post-creation path needs them *before* the post row exists, which is what sets this

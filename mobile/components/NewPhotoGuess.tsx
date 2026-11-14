@@ -8,6 +8,8 @@ import { extractGPSFromExif, type Coords } from '@/lib/location';
 import type { PhotoGuessResult } from '@/types/post-guess';
 import { useTheme } from '@/constants/colors';
 import { PhotoDialog, PhotoSourceButtons, type PhotoSource } from '@/components/ui/PhotoDialog';
+import { BackpackIcon } from '@/components/inventory/BackpackIcon';
+import { ItemDetails } from '@/components/inventory/ItemDetails';
 
 type Stage = 'idle' | 'processing' | 'no-gps' | 'success' | 'error';
 
@@ -133,6 +135,23 @@ export function NewPhotoGuess({ postId, onClose, onSubmitted }: Props) {
               </Text>
             </View>
           </View>
+          {result.foundItems && result.foundItems.length > 0 ? (
+            // Inline rather than ItemFoundModal: this dialog is already a Modal, and a
+            // second one stacked on it misbehaves on Android.
+            <View className="mt-4 pt-4 border-t border-zinc-200 dark:border-zinc-800">
+              <View className="flex-row items-center gap-2 mb-3">
+                <BackpackIcon size={16} color={theme.icon} />
+                <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+                  {result.foundItems.length > 1 ? 'ნივთები იპოვე' : 'ნივთი იპოვე'}
+                </Text>
+              </View>
+              <View style={{ gap: 12 }}>
+                {result.foundItems.map((item) => (
+                  <ItemDetails key={item.alias} item={item} />
+                ))}
+              </View>
+            </View>
+          ) : null}
           <Pressable onPress={onClose} className="mt-4 h-11 rounded-xl bg-zinc-100 dark:bg-zinc-800 items-center justify-center">
             <Text className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">დახურვა</Text>
           </Pressable>

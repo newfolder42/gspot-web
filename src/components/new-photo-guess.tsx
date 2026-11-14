@@ -6,7 +6,9 @@ import { generateFileUrl } from '@/lib/s3';
 import { createPhotoGuess, getPhotoCoordinates } from '@/lib/posts';
 import { calculatePhotoGuessScore, haversineMeters } from '@/lib/gpsPhotoGuessScore';
 import type { PostGuessType } from '@/types/post-guess';
-import { CameraIcon, CheckmarkCircleIcon } from '@/components/icons';
+import type { FoundItemType } from '@/types/item';
+import { BackpackIcon, CameraIcon, CheckmarkCircleIcon } from '@/components/icons';
+import ItemDetails from '@/components/inventory/item-details';
 
 type Stage = 'idle' | 'processing' | 'no-gps' | 'success' | 'error';
 
@@ -20,6 +22,8 @@ type Props = {
 export default function NewPhotoGuess({ postId, onClose, onSubmitted }: Props) {
   const [stage, setStage] = useState<Stage>('idle');
   const [result, setResult] = useState<{ score: number; distance: number } | null>(null);
+  // What the guess photo's location handed out; shown under the score, like a post's find.
+  const [foundItems, setFoundItems] = useState<FoundItemType[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -66,6 +70,7 @@ export default function NewPhotoGuess({ postId, onClose, onSubmitted }: Props) {
       }
 
       setResult({ score, distance });
+      setFoundItems(guess.foundItems);
       setStage('success');
       onSubmitted?.(guess);
     } catch {
@@ -78,6 +83,7 @@ export default function NewPhotoGuess({ postId, onClose, onSubmitted }: Props) {
     setStage('idle');
     setErrorMsg(null);
     setResult(null);
+    setFoundItems([]);
     if (fileRef.current) fileRef.current.value = '';
   };
 
@@ -176,6 +182,21 @@ export default function NewPhotoGuess({ postId, onClose, onSubmitted }: Props) {
                 </p>
               </div>
             </div>
+            {foundItems.length > 0 && (
+              <div className="mt-4 border-t border-zinc-200 dark:border-zinc-800 pt-3">
+                <div className="flex items-center gap-2 text-zinc-900 dark:text-zinc-100">
+                  <BackpackIcon className="w-5 h-5" />
+                  <h3 className="text-sm font-semibold">
+                    {foundItems.length > 1 ? 'ნივთები იპოვე' : 'ნივთი იპოვე'}
+                  </h3>
+                </div>
+                <div className="mt-3 flex flex-col gap-3">
+                  {foundItems.map((item) => (
+                    <ItemDetails key={item.alias} item={item} />
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="flex gap-3 mt-4">
               <button
                 type="button"

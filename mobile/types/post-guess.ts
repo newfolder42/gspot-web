@@ -1,3 +1,5 @@
+import type { FoundItemType } from '@/types/item';
+
 export type PostGuessType = {
   id: number;
   postId: number;
@@ -19,6 +21,8 @@ export type PhotoGuessResult = {
   guess: PostGuessType;
   distance: number;
   score: number;
+  /** What the guess photo found — absent from servers that predate on-site finds. */
+  foundItems?: FoundItemType[];
 };
 
 export type PostGuessMapPointType = {
