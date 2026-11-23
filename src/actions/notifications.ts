@@ -18,7 +18,7 @@ export async function loadNotifications(userId: number, limit = 10, offset = 0):
           userId: row.userId,
           alias: row.userAlias || "User",
         },
-        timestamp: (row.createdAt ? row.createdAt : new Date()).toISOString(),
+        timestamp: (row.updatedAt ?? row.createdAt ?? new Date()).toISOString(),
         seen: row.seen === 1,
         details,
       };

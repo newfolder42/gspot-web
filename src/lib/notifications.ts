@@ -8,6 +8,7 @@ export type NotificationRecord = {
   type: string;
   details: string;
   createdAt: Date;
+  updatedAt: Date;
   seen: number | null;
   seenAt: Date | null;
 };
@@ -24,12 +25,13 @@ export async function getNotificationsForUser(userId: number, limit = 10, offset
         n.type,
         n.details,
         n.created_at as "createdAt",
+        n.updated_at as "updatedAt",
         n.seen,
         n.seen_at as "seenAt"
       FROM user_notifications n
       LEFT JOIN users u ON n.user_id = u.id
       WHERE n.user_id = $1
-      ORDER BY n.created_at DESC
+      ORDER BY n.updated_at DESC, n.id DESC
       LIMIT $2 OFFSET $3`,
       [userId, limit, offset]
     );

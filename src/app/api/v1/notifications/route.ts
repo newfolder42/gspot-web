@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
         alias: row.userAlias || 'User',
       },
       details: normalizeDetails(row.details),
-      timestamp: (row.createdAt ? row.createdAt : new Date()).toISOString(),
+      timestamp: (row.updatedAt ?? row.createdAt ?? new Date()).toISOString(),
       seen: row.seen === 1,
     }));
 

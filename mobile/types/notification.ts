@@ -64,7 +64,7 @@ export type NotificationType = {
   seen: boolean;
 };
 
-export type NotificationGpsGuessDetailsType = {
+export type NotificationGpsGuessDetailsType = NotificationGroupedByUsers & {
   postId: number;
   userId: number;
   userAlias: string;
@@ -126,7 +126,7 @@ export type NotificationPostCommentCreatedDetailsType = {
   commentType: 'comment' | 'gps-guess-comment' | 'gps-photo-guess-comment';
 };
 
-export type NotificationPostVoteCreatedDetailsType = {
+export type NotificationPostVoteCreatedDetailsType = NotificationGroupedByUsers & {
   postId: number;
   commentId?: number | null;
   // 'guess-comment' when the voted comment is a guess; absent on rows written before this existed
@@ -148,7 +148,7 @@ export type NotificationPostRewardCreatedDetailsType = {
   giverAlias: string;
 };
 
-export type NotificationHideAndSeekDetailsType = {
+export type NotificationHideAndSeekDetailsType = NotificationGroupedByUsers & {
   gameId: number;
   postId: number;
   title: string;
@@ -162,7 +162,7 @@ export type NotificationHideAndSeekDetailsType = {
   reason?: 'expired' | 'host_ended' | 'first_found';
 };
 
-export type NotificationFeedEventReactionDetailsType = {
+export type NotificationFeedEventReactionDetailsType = NotificationGroupedByUsers & {
   eventId: number;
   eventType: string;
   reaction: 'upvote';
@@ -191,7 +191,7 @@ export type NotificationZoneQuestCreatedDetailsType = {
   createdByAlias: string;
 };
 
-export type NotificationZoneQuestObjectiveSubmittedDetailsType = {
+export type NotificationZoneQuestObjectiveSubmittedDetailsType = NotificationGroupedByUsers & {
   zoneSlug: string;
   questId: number;
   questTitle: string;
@@ -221,7 +221,7 @@ export type NotificationZoneQuestCompletedDetailsType = {
   questTitle: string;
 };
 
-export type NotificationConnectionCompletedZoneQuestDetailsType = {
+export type NotificationConnectionCompletedZoneQuestDetailsType = NotificationGroupedByUsers & {
   userId: number;
   userAlias: string;
   zoneId: number;
@@ -258,6 +258,33 @@ export type NotificationItemFoundDetailsType = {
   locationName?: string;
 };
 
+// Opt-in shape for a notification that collapses many PEOPLE doing the same thing to the
+// same object into one row (votes, guesses, reactions, ...). Types grouped by something
+// else must not reuse it. `users` lists the people newest first (capped), `userCount` is
+// how many there were in all. The flat fields (voterAlias, userAlias, ...) keep describing
+// the newest person, which is all a version of the app from before grouping reads.
+export type NotificationGroupUser = { userId: number; alias: string };
+
+export type NotificationGroupedByUsers = {
+  users?: NotificationGroupUser[];
+  userCount?: number;
+};
+
+function hasSeveralUsers(d: NotificationGroupedByUsers): boolean {
+  return (d.userCount ?? 1) > 1;
+}
+
+// "A-მა და B-მა", "A-მა, B-მა და კიდევ 3-მა"; without ergative the -მა is dropped.
+function groupActors(d: NotificationGroupedByUsers, latestAlias: string, ergative = true): string {
+  const ma = ergative ? '-მა' : '';
+  const count = d.userCount ?? 1;
+  const first = d.users?.[0]?.alias ?? latestAlias;
+  const second = d.users?.[1]?.alias;
+  if (count === 2 && second) return `${first}${ma} და ${second}${ma}`;
+  if (count > 2 && second) return `${first}${ma}, ${second}${ma} და კიდევ ${count - 2}${ma}`;
+  return `${first}${ma} და კიდევ ${count - 1}${ma}`;
+}
+
 function locationReasonSuffix(d: { reason?: string | null }): string {
   const label = d.reason ? LOCATION_DISPUTE_REASON_LABELS[d.reason as LocationDisputeReason] : undefined;
   return label ? ` (${label})` : '';
@@ -277,10 +304,12 @@ export function getNotificationContentMessage(type: NotificationType['type'], de
   switch (type) {
     case 'gps-guess': {
       const d = details as NotificationGpsGuessDetailsType;
+      if (hasSeveralUsers(d)) return `${groupActors(d, d.userAlias)} შენს პოსტზე სცადეს გამოცნობა`;
       return `${d.userAlias}-მა შენს პოსტზე სცადა გამოცნობა (${d.score} ქულა)`;
     }
     case 'gps-photo-guess': {
       const d = details as NotificationGpsGuessDetailsType;
+      if (hasSeveralUsers(d)) return `${groupActors(d, d.userAlias)} შენს პოსტზე სცადეს გამოცნობა ადგილზე ფოტოს გადაღებით`;
       return `${d.userAlias}-მა შენს პოსტზე სცადა გამოცნობა ადგილზე ფოტოს გადაღებით (${d.score} ქულა)`;
     }
     case 'connection-created-gps-post': {
@@ -313,12 +342,14 @@ export function getNotificationContentMessage(type: NotificationType['type'], de
     }
     case 'post-vote-created': {
       const d = details as NotificationPostVoteCreatedDetailsType;
+      if (hasSeveralUsers(d)) return `${groupActors(d, d.voterAlias)} მოიწონეს შენი პოსტი`;
       return d.value === 1
         ? `${d.voterAlias}-მა მოიწონა შენი პოსტი`
         : `${d.voterAlias}-მა არ მოიწონა შენი პოსტი`;
     }
     case 'comment-vote-created': {
       const d = details as NotificationPostVoteCreatedDetailsType;
+      if (hasSeveralUsers(d)) return `${groupActors(d, d.voterAlias)} მოიწონეს შენი ${d.targetType === 'guess-comment' ? 'გამოცნობა' : 'კომენტარი'}`;
       const what = d.targetType === 'guess-comment' ? 'გამოცნობა' : 'კომენტარი';
       return d.value === 1
         ? `${d.voterAlias}-მა მოიწონა შენი ${what}`
@@ -336,6 +367,7 @@ export function getNotificationContentMessage(type: NotificationType['type'], de
     }
     case 'feed-event-reaction': {
       const d = details as NotificationFeedEventReactionDetailsType;
+      if (hasSeveralUsers(d)) return `${groupActors(d, d.reactorAlias)} მოიწონეს შენი ამბავი`;
       return `${d.reactorAlias}-მა მოიწონა შენი ამბავი`;
     }
     case 'zone-member-invitation': {
@@ -344,6 +376,7 @@ export function getNotificationContentMessage(type: NotificationType['type'], de
     }
     case 'zone-quest-objective-submitted': {
       const d = details as NotificationZoneQuestObjectiveSubmittedDetailsType;
+      if (hasSeveralUsers(d)) return `${groupActors(d, d.submitterAlias)} გამოაგზავნეს ამოცანები შესაფასებლად: ${d.questTitle}`;
       return `${d.submitterAlias}-მა გამოაგზავნა "${d.objectiveTitle ?? ''}" შესაფასებლად`;
     }
     case 'zone-quest-objective-accepted': {
@@ -366,6 +399,7 @@ export function getNotificationContentMessage(type: NotificationType['type'], de
     }
     case 'connection-completed-zone-quest': {
       const d = details as NotificationConnectionCompletedZoneQuestDetailsType;
+      if (hasSeveralUsers(d)) return `${groupActors(d, d.userAlias)} შეასრულეს მისია: "${d.questTitle}"`;
       return `${d.userAlias}-მა შეასრულა მისია: "${d.questTitle}"`;
     }
     case 'hide-and-seek-created': {
@@ -374,6 +408,7 @@ export function getNotificationContentMessage(type: NotificationType['type'], de
     }
     case 'hide-and-seek-joined': {
       const d = details as NotificationHideAndSeekDetailsType;
+      if (hasSeveralUsers(d)) return `${groupActors(d, d.userAlias ?? '', false)} შენს დამალობანაში ჩაერთნენ`;
       return `${d.userAlias} შენს დამალობანაში ჩაერთო`;
     }
     case 'hide-and-seek-checked': {
