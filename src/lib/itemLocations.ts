@@ -65,6 +65,23 @@ function containsPoint(location: LocationRow, coordinates: Coordinates): boolean
   return pointInRing(coordinates.longitude, coordinates.latitude, location.polygon);
 }
 
+/**
+ * Whether the zone a post belongs to lets its posts and guesses find items
+ * (`zone_settings.items_enabled`, set by hand). A zone with no settings row — or a post
+ * with no zone — counts as enabled. A guess is judged by the zone of the post it guesses.
+ * Throws on a query failure, like the rest of the roll; the public wrappers swallow it.
+ */
+async function isZoneItemsEnabled(postId: number): Promise<boolean> {
+  const res = await query(
+    `select coalesce(zs.items_enabled, true) as items_enabled
+     from posts p
+     left join zone_settings zs on zs.zone_id = p.zone_id
+     where p.id = $1`,
+    [postId]
+  );
+  return res.rows[0]?.items_enabled !== false;
+}
+
 type LootRow = {
   alias: string;
   grantMode: 'mandatory' | 'probability';
@@ -207,6 +224,8 @@ async function rollAndGrantItems({
   ) {
     return [];
   }
+
+  if (!(await isZoneItemsEnabled(postId))) return [];
 
   const candidates = await getCandidateLocations(coordinates);
   const matched = candidates.filter((location) => containsPoint(location, coordinates));

@@ -117,7 +117,9 @@ first. Deleting a type leaves its items unfiled rather than deleting them
 ## How a find resolves
 
 When a post is published, `grantItemsForPost` runs inline — before the response goes back,
-so the poster sees the find immediately. It takes every location containing the photo's
+so the poster sees the find immediately. A zone can switch finding off altogether with
+`zone_settings.items_enabled = false` (set by hand in SQL, default true; a guess follows the
+zone of the post it guesses) — nothing is rolled there. It takes every location containing the photo's
 coordinates, then every active group those locations belong to, and for each group:
 
 - **every** `mandatory` row is won;
