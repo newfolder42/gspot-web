@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CompassIcon, HeatmapIcon, HomeIcon, InfoIcon, MapPinIcon, EyeIcon, NewUsersIcon, FlagIcon, SmartphoneIcon } from "@/components/icons";
+import { CompassIcon, HeatmapIcon, HomeIcon, InfoIcon, MapIcon, MapPinIcon, EyeIcon, NewUsersIcon, FlagIcon, SmartphoneIcon } from "@/components/icons";
 import { ZoneBaseType } from "@/types/zone";
 import ProfileAvatar from "@/components/common/profileAvatar";
 import { playStoreUrl } from "@/lib/play-store";
@@ -46,6 +46,16 @@ export default function LeftPanel({ zones }: MobileNavProps) {
 
           <li>
             <Link
+              href="/map"
+              className="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+            >
+              <MapIcon className="w-5 h-5" />
+              <span>რუკა</span>
+            </Link>
+          </li>
+
+          <li>
+            <Link
               href="/hide-and-seek"
               className="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-800"
             >
@@ -80,7 +90,7 @@ export default function LeftPanel({ zones }: MobileNavProps) {
               className="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-800"
             >
               <HeatmapIcon className="w-5 h-5" />
-              <span>რუკა</span>
+              <span>პოსტების რუკა</span>
             </Link>
           </li>
         </ul>

@@ -1,7 +1,20 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import type { PoolClient } from 'pg';
 import { z } from 'zod';
+import {
+  dbFailure,
+  DONE,
+  emptyToUndefined,
+  fail,
+  firstError,
+  formIds,
+  GENERIC_ERROR,
+  nameField,
+  refresh,
+  requiredInt,
+  withSequenceRepair,
+} from '@/lib/action-utils';
 import { query, withTransaction } from '@/lib/db';
 import { publicUrl, putNewObject } from '@/lib/s3';
 import {
@@ -9,15 +22,16 @@ import {
   GRANT_MODES,
   ITEM_QUALITIES,
   SHAPE_TYPES,
+  type ActiveStatus,
 } from '@/lib/labels';
 import { inGeorgia, OUTSIDE_GEORGIA_ERROR, parsePolygonJson } from '@/lib/location-json';
 import type { ActionState } from '@/types/action';
 
-// Create-only, no auth: the admin runs on the owner's machine. Every action takes the
-// (previous state, form data) pair useActionState hands it and returns a Georgian message
-// on failure, which the form prints.
+// No auth: the admin runs on the owner's machine. Mostly create-only; the exceptions are
+// group membership, an item's trade settings and the loot on/off switch. Form actions take
+// the (previous state, form data) pair useActionState hands them and return a Georgian
+// message on failure, which the form prints.
 
-const GENERIC_ERROR = 'შეცდომა მოხდა. სცადე თავიდან.';
 const ALIAS_EXISTS_ERROR = 'ასეთი alias უკვე არსებობს';
 
 const ICON_FOLDER = 'items';
@@ -29,82 +43,12 @@ const ICON_EXTENSIONS: Record<string, string> = {
   'image/svg+xml': 'svg',
 };
 
-const DONE: ActionState = { ok: true, error: null };
-
-function fail(error: string): ActionState {
-  return { ok: false, error };
-}
-
-// A unique violation only gets a specific message when it is the constraint the form can
-// explain (a taken alias, an item already on the location). Any other one — a primary key
-// colliding with a hand-inserted row that left the id sequence behind — says "try again",
-// which is the right advice: the failed attempt moves the sequence on.
-function dbFailure(err: unknown, uniqueMessages: Record<string, string> = {}): ActionState {
-  const { code, constraint } = err as { code?: string; constraint?: string };
-  if (code === '23505' && constraint && uniqueMessages[constraint]) return fail(uniqueMessages[constraint]);
-  console.error(err);
-  return fail(GENERIC_ERROR);
-}
-
-type SerialTable =
-  | 'item_categories'
-  | 'item_types'
-  | 'items'
-  | 'item_locations'
-  | 'item_location_groups'
-  | 'item_location_items';
-
-// A row inserted with an explicit id (a dump, a hand-written INSERT) leaves the table's serial
-// behind it, and the next create collides with that row on its primary key. Move the
-// sequence up to the table's highest id and try once more instead of failing until enough
-// attempts have walked past the gap. An insert that spans several tables (a location and its
-// group) names all of them: a failed statement aborts its transaction, so the retry has to
-// rerun the whole thing, and any one of the sequences may be the one that is behind.
-async function withSequenceRepair<T>(
-  tables: SerialTable | SerialTable[],
-  insert: () => Promise<T>
-): Promise<T> {
-  try {
-    return await insert();
-  } catch (err) {
-    const { code, constraint } = err as { code?: string; constraint?: string };
-    if (code !== '23505' || !constraint?.endsWith('_pkey')) throw err;
-
-    for (const table of Array.isArray(tables) ? tables : [tables]) {
-      await query(
-        `select setval(pg_get_serial_sequence($1, 'id'), (select coalesce(max(id), 1) from ${table}))`,
-        [table]
-      );
-    }
-    return insert();
-  }
-}
-
-// Pages read each other's tables (types feed the item form, items feed the loot form), so a
-// create refreshes the whole tree instead of guessing which paths are affected.
-function refresh() {
-  revalidatePath('/', 'layout');
-}
-
 const aliasField = z
   .string()
   .trim()
   .min(1, 'Alias სავალდებულოა')
   .max(50, 'Alias მაქსიმუმ 50 სიმბოლოა')
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Alias: მხოლოდ პატარა ლათინური ასოები, ციფრები და ტირე');
-
-const nameField = (max: number) =>
-  z
-    .string()
-    .trim()
-    .min(1, 'სახელი სავალდებულოა')
-    .max(max, `სახელი მაქსიმუმ ${max} სიმბოლოა`);
-
-// Form fields arrive as strings, and an untouched number input is ''.
-const emptyToUndefined = (v: unknown) => (v === '' || v === null ? undefined : v);
-
-const requiredInt = (message: string) =>
-  z.preprocess(emptyToUndefined, z.coerce.number({ error: message }).int(message));
 
 const optionalInt = z.preprocess(emptyToUndefined, z.coerce.number().int().optional());
 
@@ -113,9 +57,8 @@ const sortOrderField = z.preprocess(
   z.coerce.number({ error: 'რიგი უნდა იყოს მთელი რიცხვი' }).int('რიგი უნდა იყოს მთელი რიცხვი')
 );
 
-function firstError(error: z.ZodError): string {
-  return error.issues[0]?.message ?? GENERIC_ERROR;
-}
+const idList = (message: string) =>
+  z.array(z.coerce.number({ error: message }).int(message).positive(message));
 
 // ---------------------------------------------------------------------------------------
 // Categories and types
@@ -169,7 +112,37 @@ export async function createType(_prev: ActionState, formData: FormData): Promis
 // ---------------------------------------------------------------------------------------
 // Items
 
+const LIMIT_ERROR = 'ლიმიტი უნდა იყოს მთელი რიცხვი, 1 ან მეტი';
+
+// An item's trade settings, shared by the create form and the edit one. A blank limit means
+// no limit. Places are kept even while the item is not tradable, so switching it off and on
+// again loses nothing.
+const tradeSettingsShape = {
+  tradable: z.preprocess((v) => v === 'on', z.boolean()),
+  lifetimeLimit: z.preprocess(
+    emptyToUndefined,
+    z.coerce.number({ error: LIMIT_ERROR }).int(LIMIT_ERROR).min(1, LIMIT_ERROR).optional()
+  ),
+  characterIds: idList('აირჩიე პერსონაჟი'),
+};
+
+/** The form as the schemas want it: single values plus the multi-select's list. */
+function tradeFormFields(formData: FormData) {
+  return { ...Object.fromEntries(formData), characterIds: formIds(formData, 'characterIds') };
+}
+
+/** Replaces an item's "where to trade" list, keeping the order the ids arrive in. */
+async function saveTradeHints(client: PoolClient, itemId: number, characterIds: number[]) {
+  await client.query(`delete from item_trade_hints where item_id = $1`, [itemId]);
+  await client.query(
+    `insert into item_trade_hints (item_id, character_id, sort_order)
+     select $1, c.id, c.ord from unnest($2::bigint[]) with ordinality as c(id, ord)`,
+    [itemId, characterIds]
+  );
+}
+
 const itemSchema = z.object({
+  ...tradeSettingsShape,
   alias: aliasField,
   name: nameField(100),
   description: z
@@ -199,7 +172,7 @@ function iconKey(file: File, alias: string): string {
 class IconExistsError extends Error {}
 
 export async function createItem(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const parsed = itemSchema.safeParse(Object.fromEntries(formData));
+  const parsed = itemSchema.safeParse(tradeFormFields(formData));
   if (!parsed.success) return fail(firstError(parsed.error));
   const item = parsed.data;
 
@@ -217,9 +190,10 @@ export async function createItem(_prev: ActionState, formData: FormData): Promis
   // the icon it was created with.
   const insertItem = () =>
     withTransaction(async (client) => {
-      await client.query(
-        `insert into items (alias, name, description, icon_url, quality, type_id, stackable, status, sort_order)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      const inserted = await client.query<{ id: number }>(
+        `insert into items (alias, name, description, icon_url, quality, type_id, stackable, status, sort_order,
+                            tradable, lifetime_limit)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
         [
           item.alias,
           item.name,
@@ -230,8 +204,11 @@ export async function createItem(_prev: ActionState, formData: FormData): Promis
           item.stackable,
           item.status,
           item.sortOrder,
+          item.tradable,
+          item.lifetimeLimit ?? null,
         ]
       );
+      await saveTradeHints(client, inserted.rows[0].id, item.characterIds);
 
       if (icon && key) {
         const stored = await putNewObject(key, Buffer.from(await icon.arrayBuffer()), icon.type);
@@ -246,6 +223,41 @@ export async function createItem(_prev: ActionState, formData: FormData): Promis
       return fail('ამ სახელით სურათი უკვე არსებობს, გადაარქვი ფაილს სახელი');
     }
     return dbFailure(err, { items_alias_key: ALIAS_EXISTS_ERROR });
+  }
+
+  refresh();
+  return DONE;
+}
+
+const tradeSettingsSchema = z.object({
+  ...tradeSettingsShape,
+  itemId: requiredInt('აირჩიე ნივთი'),
+});
+
+/**
+ * Changes whether an item is tradable, its per-user lifetime limit and where the bag says to
+ * take it. A lower limit takes nothing from anyone; it only stops further grants.
+ */
+export async function updateItemTradeSettings(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = tradeSettingsSchema.safeParse(tradeFormFields(formData));
+  if (!parsed.success) return fail(firstError(parsed.error));
+  const { itemId, tradable, lifetimeLimit, characterIds } = parsed.data;
+
+  try {
+    const found = await withTransaction(async (client) => {
+      const updated = await client.query(`update items set tradable = $2, lifetime_limit = $3 where id = $1`, [
+        itemId,
+        tradable,
+        lifetimeLimit ?? null,
+      ]);
+      if (updated.rowCount === 0) return false;
+      await saveTradeHints(client, itemId, characterIds);
+      return true;
+    });
+    if (!found) return fail('ნივთი ვერ მოიძებნა');
+  } catch (err) {
+    // includes 23503: a picked character was removed from the database in the meantime
+    return dbFailure(err);
   }
 
   refresh();
@@ -273,14 +285,6 @@ const circleSchema = z.object({
     .int('რადიუსი უნდა იყოს მთელი რიცხვი')
     .min(1, 'რადიუსი უნდა იყოს 1 მეტრზე მეტი'),
 });
-
-const idList = (message: string) =>
-  z.array(z.coerce.number({ error: message }).int(message).positive(message));
-
-/** Every value of a repeated form field (<select multiple>), blanks dropped, duplicates merged. */
-function formIds(formData: FormData, name: string): unknown[] {
-  return [...new Set(formData.getAll(name).filter((v) => v !== ''))];
-}
 
 const INSERT_POLYGON_LOCATION = `insert into item_locations (name, shape_type, polygon, status)
   values ($1, 'polygon', $2::jsonb, $3) returning id`;
@@ -460,6 +464,20 @@ export async function createLocationItem(_prev: ActionState, formData: FormData)
     );
   } catch (err) {
     return dbFailure(err, { item_location_items_group_item_unique: 'ეს ნივთი ამ ჯგუფში უკვე დამატებულია' });
+  }
+
+  refresh();
+  return DONE;
+}
+
+/** Switches one loot row on or off. Off, it is never rolled; its chance and seasons stay. */
+export async function setLocationItemStatus(locationItemId: number, status: ActiveStatus): Promise<ActionState> {
+  if (!Number.isInteger(locationItemId) || !ACTIVE_STATUSES.includes(status)) return fail(GENERIC_ERROR);
+
+  try {
+    await query(`update item_location_items set status = $2 where id = $1`, [locationItemId, status]);
+  } catch (err) {
+    return dbFailure(err);
   }
 
   refresh();

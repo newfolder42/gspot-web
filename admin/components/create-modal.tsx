@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { primaryButtonClass } from '@/components/ui';
+import { primaryButtonClass, secondaryButtonClass } from '@/components/ui';
 
 const ModalContext = createContext<{ close: () => void }>({ close: () => {} });
 
@@ -12,15 +12,18 @@ export function useModalClose(): () => void {
 
 /**
  * A button that opens its children in a modal dialog. The children are only mounted while
- * the dialog is open, so every opening starts from an empty form.
+ * the dialog is open, so every opening starts from the form's initial values. `edit` draws
+ * the quieter button used on a grid row, without the "+".
  */
 export default function CreateModal({
   label,
   title,
+  edit = false,
   children,
 }: {
   label: string;
   title: string;
+  edit?: boolean;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -35,8 +38,12 @@ export default function CreateModal({
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={primaryButtonClass}>
-        + {label}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={edit ? `${secondaryButtonClass} whitespace-nowrap` : primaryButtonClass}
+      >
+        {edit ? label : `+ ${label}`}
       </button>
 
       <dialog

@@ -62,3 +62,20 @@ FROM item_location_items li
 JOIN item_location_groups g ON g.id = li.group_id
 JOIN items i ON i.id = li.item_id
 WHERE g.name = 'ძველი თბილისი' AND i.alias = 'marshutkis-jeton';
+
+-- A sponsor voucher: tradable, and received at most once per user.
+UPDATE items SET tradable = true, lifetime_limit = 1 WHERE alias = 'dressup-voucher';
+
+-- Where the bag says to take it ("zone » character"). Optional, one row per place.
+INSERT INTO item_trade_hints (item_id, character_id, sort_order)
+SELECT i.id, c.id, 10
+FROM items i, zone_quest_characters c
+JOIN zones z ON z.id = c.zone_id
+WHERE i.alias = 'dressup-voucher' AND z.slug = 'dressup' AND c.slug = 'dressup-character'
+ON CONFLICT DO NOTHING;
+
+-- Stop one drop, keeping its chance and seasons. 'active' switches it back on.
+UPDATE item_location_items li
+SET status = 'disabled'
+FROM items i
+WHERE i.id = li.item_id AND i.alias = 'dressup-voucher';

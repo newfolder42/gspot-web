@@ -48,4 +48,40 @@ export const SHAPE_LABELS: Record<ShapeType, string> = {
 export const GRANT_MODES = ['mandatory', 'probability'] as const;
 export type GrantMode = (typeof GRANT_MODES)[number];
 
+/** `trade_offers.limit_period`: over what one user's limit is counted */
+export const LIMIT_PERIODS = ['day', 'week', 'lifetime'] as const;
+export type LimitPeriod = (typeof LIMIT_PERIODS)[number];
+
+export const LIMIT_PERIOD_LABELS: Record<LimitPeriod, string> = {
+  day: 'დღეში',
+  week: 'კვირაში',
+  lifetime: 'სულ',
+};
+
+/** `trade_offers.mode`: whether the items move on confirm or after an approver accepts */
+export const TRADE_MODES = ['auto', 'manual'] as const;
+export type TradeMode = (typeof TRADE_MODES)[number];
+
+export const TRADE_MODE_LABELS: Record<TradeMode, string> = {
+  auto: 'ავტომატური',
+  manual: 'დასადასტურებელი',
+};
+
+export const TRADE_STATUSES = ['pending', 'completed', 'rejected', 'cancelled', 'expired'] as const;
+export type TradeStatus = (typeof TRADE_STATUSES)[number];
+
+export const TRADE_STATUS_LABELS: Record<TradeStatus, string> = {
+  pending: 'ელოდება დადასტურებას',
+  completed: 'შესრულებული',
+  rejected: 'უარყოფილი',
+  cancelled: 'გაუქმებული',
+  expired: 'ვადაგასული',
+};
+
+/** How many price lines, and how many reward lines, the offer form has room for. */
+export const OFFER_LINE_SLOTS = 3;
+
+/** ISO weekday order: index 0 is 1, Monday. */
+export const WEEKDAY_LABELS = ['ორშ', 'სამ', 'ოთხ', 'ხუთ', 'პარ', 'შაბ', 'კვი'] as const;
+
 export type ActivityKind = 'post' | 'guess' | 'comment' | 'vote' | 'reward';

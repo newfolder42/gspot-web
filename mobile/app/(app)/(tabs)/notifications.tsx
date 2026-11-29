@@ -99,6 +99,10 @@ function NotificationIcon({ notification }: { notification: NotificationType }) 
     return <BackpackIcon size={16} color={theme.icon} />;
   }
 
+  if (type === 'trade-requested' || type === 'trade-approved' || type === 'trade-rejected' || type === 'trade-expired') {
+    return <MaterialCommunityIcons name="swap-horizontal" size={16} color={theme.icon} />;
+  }
+
   if (type === 'feed-event-reaction') {
     return <MaterialCommunityIcons name="arrow-up-bold" size={16} color={theme.icon} />;
   }

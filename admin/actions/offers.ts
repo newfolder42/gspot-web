@@ -1,0 +1,255 @@
+'use server';
+
+import { z } from 'zod';
+import {
+  dbFailure,
+  DONE,
+  emptyToUndefined,
+  fail,
+  firstError,
+  GENERIC_ERROR,
+  refresh,
+  requiredInt,
+  withSequenceRepair,
+} from '@/lib/action-utils';
+import { query, withTransaction } from '@/lib/db';
+import {
+  ACTIVE_STATUSES,
+  LIMIT_PERIODS,
+  OFFER_LINE_SLOTS,
+  TRADE_MODES,
+  type ActiveStatus,
+} from '@/lib/labels';
+import type { ActionState } from '@/types/action';
+
+// Trade offers. What an offer asks and gives, and whether it needs approval, cannot be edited
+// afterwards: switch it off and make a new one, so that the people who traded under it traded
+// under what is on record. Its stock, limit, dates and name can change.
+//
+// An edit of the stock does not take the offer's row lock first, so a request filed in the same
+// instant can slip under it; the remaining stock then simply reads as zero.
+
+const optionalWhole = (message: string, min: number) =>
+  z.preprocess(
+    emptyToUndefined,
+    z.coerce.number({ error: message }).int(message).min(min, message).optional()
+  );
+
+const optionalDate = z.preprocess(emptyToUndefined, z.iso.date('თარიღი არასწორია').optional());
+
+const termsShape = {
+  title: z
+    .string()
+    .trim()
+    .max(120, 'სათაური მაქსიმუმ 120 სიმბოლოა')
+    .transform((v) => v || null),
+  stockTotal: optionalWhole('მარაგი უნდა იყოს მთელი რიცხვი, 0 ან მეტი', 0),
+  perUserLimit: optionalWhole('ლიმიტი უნდა იყოს მთელი რიცხვი, 1 ან მეტი', 1),
+  limitPeriod: z.preprocess(emptyToUndefined, z.enum(LIMIT_PERIODS).optional()),
+  startsOn: optionalDate,
+  endsOn: optionalDate,
+  sortOrder: z.preprocess(
+    (v) => emptyToUndefined(v) ?? 10,
+    z.coerce.number({ error: 'რიგი უნდა იყოს მთელი რიცხვი' }).int('რიგი უნდა იყოს მთელი რიცხვი')
+  ),
+};
+
+type Terms = {
+  perUserLimit?: number;
+  limitPeriod?: string;
+  startsOn?: string;
+  endsOn?: string;
+};
+
+// the table's own checks, said in words before the database says them in code
+function checkTerms(terms: Terms, ctx: z.RefinementCtx) {
+  if ((terms.perUserLimit === undefined) !== (terms.limitPeriod === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'ლიმიტს სჭირდება რაოდენობაც და პერიოდიც, ან არცერთი' });
+  }
+  if (terms.startsOn && terms.endsOn && terms.startsOn > terms.endsOn) {
+    ctx.addIssue({ code: 'custom', message: 'დასრულების თარიღი დაწყებამდეა' });
+  }
+}
+
+type Line = { side: 'cost' | 'reward'; itemId: number; quantity: number };
+
+const quantityError = 'რაოდენობა უნდა იყოს მთელი რიცხვი, 1 ან მეტი';
+const lineSchema = z.object({
+  itemId: z.coerce.number().int().positive(),
+  quantity: z.preprocess(
+    (v) => emptyToUndefined(v) ?? 1,
+    z.coerce.number({ error: quantityError }).int(quantityError).min(1, quantityError)
+  ),
+});
+
+/** The filled rows of one side of the form; a row without an item is skipped. */
+function formLines(formData: FormData, side: Line['side']): Line[] | string {
+  const lines: Line[] = [];
+  for (let slot = 0; slot < OFFER_LINE_SLOTS; slot++) {
+    const itemId = formData.get(`${side}Item${slot}`);
+    if (!itemId) continue;
+
+    const parsed = lineSchema.safeParse({ itemId, quantity: formData.get(`${side}Quantity${slot}`) });
+    if (!parsed.success) return firstError(parsed.error);
+    lines.push({ side, ...parsed.data });
+  }
+  return lines;
+}
+
+/**
+ * What would make an offer unusable. The app hides such an offer without a word, so it is
+ * refused here, where there is someone to tell.
+ */
+async function checkLines(lines: Line[]): Promise<string | null> {
+  if (new Set(lines.map((l) => l.itemId)).size !== lines.length) {
+    return 'ერთი ნივთი შეთავაზებაში მხოლოდ ერთხელ შეიძლება';
+  }
+
+  const res = await query<{ id: number; name: string; tradable: boolean; stackable: boolean; status: string }>(
+    `select id, name, tradable, stackable, status from items where id = any($1::int[])`,
+    [lines.map((l) => l.itemId)]
+  );
+  const items = new Map(res.rows.map((i) => [i.id, i]));
+
+  for (const line of lines) {
+    const item = items.get(line.itemId);
+    if (!item || item.status !== 'active') return 'ნივთი ვერ მოიძებნა ან გამორთულია';
+    if (line.side === 'cost' && !item.tradable) {
+      return `„${item.name}“ არ არის მონიშნული გასაცვლელად (ნივთების გვერდზე)`;
+    }
+    if (!item.stackable && line.quantity !== 1) {
+      return `„${item.name}“ არ გროვდება, ამიტომ რაოდენობა მხოლოდ 1 შეიძლება იყოს`;
+    }
+  }
+  return null;
+}
+
+const createSchema = z
+  .object({
+    ...termsShape,
+    characterId: requiredInt('აირჩიე პერსონაჟი'),
+    status: z.enum(ACTIVE_STATUSES, { error: 'აირჩიე სტატუსი' }),
+    mode: z.enum(TRADE_MODES, { error: 'აირჩიე გაცვლის ტიპი' }),
+    realReward: z
+      .string()
+      .trim()
+      .max(200, 'რეალური ჯილდო მაქსიმუმ 200 სიმბოლოა')
+      .transform((v) => v || null),
+  })
+  .superRefine(checkTerms)
+  .superRefine((offer, ctx) => {
+    // somebody has to hand a real thing over
+    if (offer.realReward && offer.mode !== 'manual') {
+      ctx.addIssue({ code: 'custom', message: 'რეალური ჯილდო მხოლოდ დასადასტურებელ შეთავაზებას შეიძლება ჰქონდეს' });
+    }
+  });
+
+export async function createOffer(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = createSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return fail(firstError(parsed.error));
+  const offer = parsed.data;
+
+  const costs = formLines(formData, 'cost');
+  if (typeof costs === 'string') return fail(costs);
+  const rewards = formLines(formData, 'reward');
+  if (typeof rewards === 'string') return fail(rewards);
+  if (costs.length === 0) return fail('მიუთითე, რას აძლევს მომხმარებელი');
+  if (rewards.length === 0 && !offer.realReward) return fail('მიუთითე, რას იღებს მომხმარებელი');
+
+  try {
+    const lines = [...costs, ...rewards];
+    const problem = await checkLines(lines);
+    if (problem) return fail(problem);
+
+    await withSequenceRepair(['trade_offers', 'trade_offer_lines'], () =>
+      withTransaction(async (client) => {
+        const inserted = await client.query<{ id: number }>(
+          `insert into trade_offers (character_id, title, status, stock_total, per_user_limit,
+                                     limit_period, starts_on, ends_on, sort_order, mode, real_reward)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
+          [
+            offer.characterId,
+            offer.title,
+            offer.status,
+            offer.stockTotal ?? null,
+            offer.perUserLimit ?? null,
+            offer.limitPeriod ?? null,
+            offer.startsOn ?? null,
+            offer.endsOn ?? null,
+            offer.sortOrder,
+            offer.mode,
+            offer.realReward,
+          ]
+        );
+
+        for (const [index, line] of lines.entries()) {
+          await client.query(
+            `insert into trade_offer_lines (offer_id, side, item_id, quantity, sort_order)
+             values ($1, $2, $3, $4, $5)`,
+            [inserted.rows[0].id, line.side, line.itemId, line.quantity, index]
+          );
+        }
+      })
+    );
+  } catch (err) {
+    return dbFailure(err);
+  }
+
+  refresh();
+  return DONE;
+}
+
+const updateSchema = z
+  .object({ ...termsShape, offerId: requiredInt(GENERIC_ERROR) })
+  .superRefine(checkTerms);
+
+/** Changes an offer's name, stock, limit, dates and order. What it exchanges stays. */
+export async function updateOffer(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = updateSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return fail(firstError(parsed.error));
+  const offer = parsed.data;
+
+  try {
+    // The condition is part of the write, so a trade landing meanwhile cannot slip under it.
+    const res = await query(
+      `update trade_offers o
+       set title = $2, stock_total = $3, per_user_limit = $4, limit_period = $5,
+           starts_on = $6, ends_on = $7, sort_order = $8
+       where id = $1 and ($3::int is null or $3::int >= o.stock_used + (
+         select coalesce(sum(p.quantity), 0) from trades p
+         where p.offer_id = o.id and p.status = 'pending' and p.expires_at > now()
+       ))`,
+      [
+        offer.offerId,
+        offer.title,
+        offer.stockTotal ?? null,
+        offer.perUserLimit ?? null,
+        offer.limitPeriod ?? null,
+        offer.startsOn ?? null,
+        offer.endsOn ?? null,
+        offer.sortOrder,
+      ]
+    );
+    if (res.rowCount === 0) {
+      return fail('მარაგი ვერ იქნება გაცვლილისა და დაჯავშნილის ჯამზე ნაკლები');
+    }
+  } catch (err) {
+    return dbFailure(err);
+  }
+
+  refresh();
+  return DONE;
+}
+
+export async function setOfferStatus(offerId: number, status: ActiveStatus): Promise<ActionState> {
+  if (!Number.isInteger(offerId) || !ACTIVE_STATUSES.includes(status)) return fail(GENERIC_ERROR);
+
+  try {
+    await query(`update trade_offers set status = $2 where id = $1`, [offerId, status]);
+  } catch (err) {
+    return dbFailure(err);
+  }
+
+  refresh();
+  return DONE;
+}

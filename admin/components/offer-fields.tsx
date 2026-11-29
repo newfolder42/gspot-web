@@ -1,0 +1,147 @@
+import { Field, inputClass } from '@/components/ui';
+import {
+  LIMIT_PERIOD_LABELS,
+  LIMIT_PERIODS,
+  OFFER_LINE_SLOTS,
+  TRADE_MODE_LABELS,
+  TRADE_MODES,
+} from '@/lib/labels';
+import type { OfferItemOption, OfferRow } from '@/lib/offers';
+
+/** One side of an offer: a few rows of item and quantity. Field names match actions/offers.ts. */
+export function OfferLineFields({
+  side,
+  legend,
+  items,
+}: {
+  side: 'cost' | 'reward';
+  legend: string;
+  items: OfferItemOption[];
+}) {
+  // only a tradable item can be asked for
+  const choices = side === 'cost' ? items.filter((i) => i.tradable) : items;
+
+  return (
+    <fieldset className="space-y-2 rounded-md border border-zinc-200 dark:border-zinc-700 p-3">
+      <legend className="px-1 text-sm font-medium text-zinc-700 dark:text-zinc-200">{legend}</legend>
+      {Array.from({ length: OFFER_LINE_SLOTS }, (_, slot) => (
+        <div key={slot} className="grid grid-cols-[1fr_6rem] gap-2">
+          <select name={`${side}Item${slot}`} defaultValue="" aria-label={`${legend}: ნივთი`} className={inputClass}>
+            <option value="">-</option>
+            {choices.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.name} ({i.alias}){i.stackable ? '' : ' · ერთეული'}
+              </option>
+            ))}
+          </select>
+          <input
+            name={`${side}Quantity${slot}`}
+            type="number"
+            min={1}
+            step={1}
+            defaultValue={1}
+            aria-label={`${legend}: რაოდენობა`}
+            className={inputClass}
+          />
+        </div>
+      ))}
+      {side === 'cost' && (
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          სიაში მხოლოდ გასაცვლელად მონიშნული ნივთებია
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+/** Whether an approver is needed, and the real thing given. Both are fixed once created. */
+export function OfferModeFields() {
+  return (
+    <>
+      <Field
+        label="გაცვლის ტიპი"
+        required
+        hint="დასადასტურებელი: ნივთები გადაეცემა მხოლოდ დამდასტურებლის თანხმობის შემდეგ"
+      >
+        <select name="mode" defaultValue="auto" className={inputClass}>
+          {TRADE_MODES.map((m) => (
+            <option key={m} value={m}>
+              {TRADE_MODE_LABELS[m]}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field
+        label="რეალური ჯილდო"
+        hint="არასავალდებულო, მაგ. 50 ლარიანი ვაუჩერი. მხოლოდ დასადასტურებელ შეთავაზებაზე"
+      >
+        <input name="realReward" maxLength={200} className={inputClass} />
+      </Field>
+    </>
+  );
+}
+
+/** Everything about an offer that can still change after it exists. */
+export function OfferTermFields({ offer }: { offer?: OfferRow }) {
+  return (
+    <>
+      <Field label="სათაური" hint="არასავალდებულო. ჩანს გაცვლის ფანჯარაში">
+        <input name="title" maxLength={120} defaultValue={offer?.title ?? ''} className={inputClass} />
+      </Field>
+
+      <Field
+        label="მარაგი (რამდენი გაცვლა)"
+        hint={
+          offer
+            ? `უკვე გაცვლილია ${offer.stock_used}, დაჯავშნილია ${offer.stock_waiting}. ცარიელი: ულიმიტო`
+            : 'ცარიელი: ულიმიტო'
+        }
+      >
+        <input
+          name="stockTotal"
+          type="number"
+          min={offer ? offer.stock_used + offer.stock_waiting : 0}
+          step={1}
+          defaultValue={offer?.stock_total ?? ''}
+          className={inputClass}
+        />
+      </Field>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="ლიმიტი ერთ მომხმარებელზე">
+          <input
+            name="perUserLimit"
+            type="number"
+            min={1}
+            step={1}
+            defaultValue={offer?.per_user_limit ?? ''}
+            className={inputClass}
+          />
+        </Field>
+        <Field label="ლიმიტის პერიოდი">
+          <select name="limitPeriod" defaultValue={offer?.limit_period ?? ''} className={inputClass}>
+            <option value="">-</option>
+            {LIMIT_PERIODS.map((p) => (
+              <option key={p} value={p}>
+                {LIMIT_PERIOD_LABELS[p]}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="თარიღიდან">
+          <input name="startsOn" type="date" defaultValue={offer?.starts_on ?? ''} className={inputClass} />
+        </Field>
+        <Field label="თარიღამდე (ჩათვლით)">
+          <input name="endsOn" type="date" defaultValue={offer?.ends_on ?? ''} className={inputClass} />
+        </Field>
+      </div>
+
+      <Field label="რიგითობა">
+        <input name="sortOrder" type="number" step={1} defaultValue={offer?.sort_order ?? 10} className={inputClass} />
+      </Field>
+    </>
+  );
+}

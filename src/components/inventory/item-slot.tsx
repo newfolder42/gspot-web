@@ -2,7 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { itemQualityColor, showsItemCount } from '@/types/item';
+import { LockIcon, TradeIcon } from '@/components/icons';
+import { formatReservedLine, ITEM_TRADABLE_LABEL, itemQualityColor, showsItemCount } from '@/types/item';
 import type { InventoryItemType, ItemDefinition } from '@/types/item';
 import ItemIcon from './item-icon';
 import ItemDetails from './item-details';
@@ -89,11 +90,29 @@ export default function ItemSlot({
       <button
         type="button"
         onClick={() => onOpen(item)}
-        aria-label={showsItemCount(item) ? `${item.name} (${item.count})` : item.name}
+        aria-label={[
+          showsItemCount(item) ? `${item.name} (${item.count})` : item.name,
+          item.tradable ? ITEM_TRADABLE_LABEL : null,
+          item.reserved > 0 ? formatReservedLine(item.reserved) : null,
+        ]
+          .filter(Boolean)
+          .join(', ')}
         className="cursor-pointer relative w-full aspect-square rounded bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center overflow-hidden focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-offset-transparent"
         style={{ border: `2px solid ${color}`, boxShadow: `inset 0 0 12px -6px ${color}` }}
       >
         <ItemIcon iconUrl={item.iconUrl} name={item.name} className="w-3/4 h-3/4" />
+        {/* Top-left, so it never meets the stack size. */}
+        {item.tradable && (
+          <span className="absolute top-0.5 left-0.5 flex items-center justify-center w-4 h-4 rounded-sm bg-black/70 text-teal-300">
+            <TradeIcon className="w-3 h-3" strokeWidth={2.5} />
+          </span>
+        )}
+        {/* Bottom-left: some or all of it is set aside by a waiting trade request. */}
+        {item.reserved > 0 && (
+          <span className="absolute bottom-0.5 left-0.5 flex items-center justify-center w-4 h-4 rounded-sm bg-black/70 text-amber-300">
+            <LockIcon className="w-3 h-3" strokeWidth={2.5} />
+          </span>
+        )}
         {/* Stack size, bottom-right like a WoW bag slot. Unique items never show a number. */}
         {showsItemCount(item) && (
           <span className="absolute bottom-0.5 right-1 text-[11px] font-semibold leading-none text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]">

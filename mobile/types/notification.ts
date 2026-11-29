@@ -29,6 +29,10 @@ export type NotificationType = {
     | 'hide-and-seek-found'
     | 'hide-and-seek-ended'
     | 'item-found'
+    | 'trade-requested'
+    | 'trade-approved'
+    | 'trade-rejected'
+    | 'trade-expired'
     | 'post-location-disputed'
     | 'post-location-flagged'
     | 'post-location-correction-needed'
@@ -59,6 +63,7 @@ export type NotificationType = {
     | NotificationZoneQuestCompletedDetailsType
     | NotificationConnectionCompletedZoneQuestDetailsType
     | NotificationItemFoundDetailsType
+    | NotificationTradeDetailsType
     | NotificationPostLocationDetailsType;
   timestamp: string | null;
   seen: boolean;
@@ -246,6 +251,17 @@ export type NotificationPostLocationDetailsType = {
   note?: string | null;
 };
 
+export type NotificationTradeDetailsType = {
+  tradeId: number;
+  // denormalized, so the line still reads right if the character is renamed or removed
+  characterName: string;
+  zoneSlug: string;
+  // trade-requested: who is asking
+  userAlias?: string;
+  // trade-rejected: the approver's words, if any
+  reason?: string;
+};
+
 export type NotificationItemFoundDetailsType = {
   postId: number;
   itemAlias: string;
@@ -427,6 +443,18 @@ export function getNotificationContentMessage(type: NotificationType['type'], de
       const d = details as NotificationItemFoundDetailsType;
       return `შენს ინვენტარში მატებაა - ${d.itemName}`;
     }
+    case 'trade-requested': {
+      const d = details as NotificationTradeDetailsType;
+      return `${d.userAlias}-მა მოითხოვა გაცვლა: ${d.characterName}`;
+    }
+    case 'trade-approved':
+      return `შენი გაცვლა დადასტურდა: ${(details as NotificationTradeDetailsType).characterName}`;
+    case 'trade-rejected': {
+      const d = details as NotificationTradeDetailsType;
+      return `შენი გაცვლა უარყოფილია: ${d.characterName}${d.reason ? `. ${d.reason}` : ''}`;
+    }
+    case 'trade-expired':
+      return `გაცვლის მოთხოვნას ვადა გაუვიდა: ${(details as NotificationTradeDetailsType).characterName}`;
     case 'post-location-disputed': {
       const d = details as NotificationPostLocationDetailsType;
       return `${d.reporterAlias}-მა გაასაჩივრა პოსტის ლოკაცია${locationReasonSuffix(d)}${postTitleSuffix(d)}`;
@@ -548,6 +576,12 @@ export function getNotificationRoute(notification: NotificationType): string | n
     case 'item-found': {
       return '/inventory';
     }
+    case 'trade-requested':
+      return '/trades?tab=approvals';
+    case 'trade-approved':
+    case 'trade-rejected':
+    case 'trade-expired':
+      return '/trades';
     case 'post-location-disputed':
     case 'post-location-flagged':
     case 'post-location-correction-needed':

@@ -71,6 +71,9 @@ export default function TabsLayout() {
 
   const HomeHeaderRight = () => (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <Pressable onPress={() => router.push('/(app)/map' as never)} accessibilityLabel="რუკა" style={{ marginRight: 18 }}>
+        <Feather name="map" size={20} color={theme.icon} />
+      </Pressable>
       <Pressable onPress={() => router.push('/(app)/inventory')} style={{ marginRight: 18 }}>
         <BackpackIcon size={20} color={theme.icon} />
       </Pressable>

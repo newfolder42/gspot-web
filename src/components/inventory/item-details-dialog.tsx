@@ -2,7 +2,7 @@
 
 import { createPortal } from 'react-dom';
 import { XIcon } from '@/components/icons';
-import type { InventoryItemType, ItemDefinition } from '@/types/item';
+import type { InventoryItemType, ItemDefinition, PostItemType } from '@/types/item';
 import ItemDetails from './item-details';
 
 /**
@@ -14,7 +14,7 @@ export default function ItemDetailsDialog({
   item,
   onClose,
 }: {
-  item: ItemDefinition | InventoryItemType;
+  item: ItemDefinition | InventoryItemType | PostItemType;
   onClose: () => void;
 }) {
   return createPortal(

@@ -30,16 +30,27 @@ Copying the web project's whole env file works too; the extra variables are igno
 
 | Card | Page | What it does |
 |---|---|---|
-| ინვენტარი | `/locations` | item locations (grid + add) and, below, the items each one hands out (grid + add) |
-| | `/items` | items (grid + add, icon upload to `items/` in the bucket) |
+| ინვენტარი | `/locations` | item locations (grid + add) and a point tester |
+| | `/groups` | location groups (grid + add) and the items each one hands out (grid + add, on/off switch per row) |
+| | `/inventory` | what users hold, including rows emptied to 0, with the lifetime total |
+| | `/items` | items (grid + add, icon upload to `items/` in the bucket) and, per row, the trade settings: tradable, lifetime limit, where to trade |
 | | `/categories` | item categories (grid + add) |
 | | `/types` | item types (grid + add) |
+| გაცვლა | `/characters` | where zone characters stand on the map (grid + add, on/off switch) and each place's schedule (add, delete) |
+| | `/offers` | trade offers, automatic or needing approval, with an optional real reward (grid + add, on/off switch, edit of stock, limit, dates), holders of the price against the stock left |
+| | `/approvers` | who may accept each character's requests (add, remove); the zone's owner and admins always may |
+| | `/trades` | trades and requests, newest first; filter by user, offer or status. Read-only: requests are decided in the app |
 | რეპორტები | `/reports` | the `reports` table, newest first. Post location disputes are not listed. |
 | ბოლო აქტივობები | `/activities` | posts, guesses, comments, votes and rewards, newest first. Filter by user (name or ID, none by default) and date (today in Tbilisi by default; empty = all days). |
 
-Every list is create-only for now. New rows open in a modal.
+Lists are create-only, apart from the on/off switches (loot rows, character locations,
+offers), an item's trade settings, an offer's name, stock, limit, dates and order, group
+membership, removing an approver and deleting a schedule row. New rows open in a modal.
 
 ## Notes
+
+- **Character places.** A place with no schedule rows is on the map all the time; deleting its
+  last row does the same. The rules are in `src/data/TRADING.md` of the main app.
 
 - **Location JSON.** Paste the ring `[[lng, lat], …]`; it is stored as one line. A GeoJSON
   `FeatureCollection` / `Feature` / `Polygon` from geojson.io is unwrapped to its outer ring.

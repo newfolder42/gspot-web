@@ -76,12 +76,14 @@ export default async function LocationTester({ x, y }: { x: string; y: string })
                             </div>
                             <ul className="space-y-0.5">
                               {g.loot.map((l) => {
-                                const live = groupLive && l.in_season && l.item_status === 'active';
+                                const live =
+                                  groupLive && l.in_season && l.status === 'active' && l.item_status === 'active';
                                 return (
                                   <li key={l.item_alias} className={live ? '' : 'text-zinc-400 line-through'}>
                                     {l.sort_order}. {l.item_name} · {l.grant_mode}
                                     {l.probability_percent !== null ? ` ${l.probability_percent}%` : ''}
                                     {!l.in_season ? ' · სეზონის გარეთ' : ''}
+                                    {l.status !== 'active' ? ` · ${ACTIVE_STATUS_LABELS.disabled}` : ''}
                                     {l.item_status !== 'active' ? ` · ${l.item_status}` : ''}
                                   </li>
                                 );

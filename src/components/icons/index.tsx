@@ -191,6 +191,25 @@ export function MapPinIcon({ className = "w-5 h-5", strokeWidth = 2 }: IconProps
   );
 }
 
+export function MapIcon({ className = "w-5 h-5", strokeWidth = 2 }: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z" />
+      <path d="M9 4v13.5" />
+      <path d="M15 6.5V20" />
+    </svg>
+  );
+}
+
 export function HeatmapIcon({ className = "w-5 h-5", strokeWidth = 2 }: IconProps) {
   return (
     <svg
@@ -699,6 +718,27 @@ export function BackpackIcon({ className = "w-5 h-5", strokeWidth = 2 }: IconPro
       <path d="M9 5V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1" />
       <path d="M8 21v-6a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v6" />
       <path d="M10.5 17h3" />
+    </svg>
+  );
+}
+
+/** Two arrows passing each other: an item that can be exchanged. */
+export function TradeIcon({ className = "w-5 h-5", strokeWidth = 2 }: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 8h15" />
+      <path d="m15 4 4 4-4 4" />
+      <path d="M20 16H5" />
+      <path d="m9 12-4 4 4 4" />
     </svg>
   );
 }

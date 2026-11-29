@@ -133,7 +133,10 @@ Whether a repeat find gives anything is the **item's** property, not the locatio
 *Unique vs stackable* below. A location keeps giving to new finders forever (`max_finds`
 exists but is not enforced).
 
-Out-of-season entries are filtered out before any of that — see *Seasons* below.
+Out-of-season entries are filtered out before any of that — see *Seasons* below — and so are
+switched-off ones: `item_location_items.status = 'disabled'` stops one loot row while keeping
+its chance and seasons. That is how to stop a drop; a 0% chance is rejected by the database.
+The admin has the switch on `/groups`. It affects finds only, not a quest that rewards the item.
 
 Each newly granted item then publishes `gspot:item:found`, which gspot-services turns into
 the "შენს ინვენტარში მატებაა - …" notification and a resync of the `items_collected`
@@ -234,7 +237,7 @@ mixes the two kinds' columns or leaves one half-filled.
 
 | `stackable` | second grant | slot |
 | --- | --- | --- |
-| `false` (default) | no-op — nothing granted, no notification | no number |
+| `false` (default) | no-op while held — nothing granted, no notification | no number |
 | `true` | `user_items.count` goes up by one | count printed bottom-right, WoW-style |
 
 Either way there is only ever **one row per user+item**: a stack raises `count` rather than
@@ -250,6 +253,38 @@ start rising on the next grant.
 
 Note that the bag counter and the `items_collected` achievement both count **distinct
 items**, not the sum of stacks — holding forty ჟეტონი is still one ნივთი collected.
+
+## Lifetime limit and rows at 0
+
+`items.lifetime_limit` caps how many of an item one user can **ever** receive, from any source:
+null (default) is no cap, `1` is once in a lifetime, which is what a sponsor voucher wants. It
+works for both kinds — a stackable item with a limit of 5 stops stacking at the fifth. Lowering
+it takes nothing away, it only refuses further grants. A second campaign that should reach the
+same people again needs a new item, or a higher limit.
+
+To count that, a bag row outlives its last item. `user_items.count` may be **0**: the item is
+gone from the bag (and from its counter) but the row stays, with `lifetime_count` holding
+everything ever received. **Never delete such a row**, since the user could then receive the
+item again. Take items away by lowering `count`; a database trigger raises `lifetime_count`
+whenever `count` rises, so code and hand-written SQL both keep it right.
+
+A grant onto an emptied row brings it back as newly acquired (fresh date and source), unless
+the limit is reached. A unique item with no limit can therefore be earned again once it has
+left the bag. The `items_collected` achievement counts emptied rows too, so it never goes down.
+
+## Tradable items
+
+`items.tradable = true` puts a badge on the item's bag slot and the line "შეიძლება გაცვლა" in
+its details card. Optionally, `item_trade_hints` lists **where**, shown under that line as
+"zone » character" in `sort_order`. The list is picked by hand (admin `/items`, or SQL) and is
+never derived from what a character accepts; it is hidden while the item is not tradable, and
+a hint into a zone that is not active is skipped. Only the bag shows any of this — loot
+windows and reward tiles do not. Only a tradable item can be asked for in a character's offer;
+see [`TRADING.md`](./TRADING.md). An item received that way has `source = 'trade'` when the row
+was new or empty.
+
+Items a waiting trade request has set aside stay in `count`; the bag marks them with a lock and
+says how many (`reserved`, worked out from the pending requests, never stored).
 
 ## Items as quest and achievement rewards
 

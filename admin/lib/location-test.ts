@@ -33,6 +33,8 @@ export type LootTestRow = {
   grant_mode: string;
   probability_percent: number | null;
   sort_order: number;
+  /** the loot row's own on/off switch */
+  status: string;
   item_status: string;
   in_season: boolean;
 };
@@ -158,7 +160,7 @@ export async function testPoint(lng: number, lat: number): Promise<PointTestResu
   const loot = groupIds.length
     ? await query<LootTestRow & { group_id: number }>(
         `select li.group_id, i.alias as item_alias, i.name as item_name, li.grant_mode,
-                li.probability_percent, li.sort_order, i.status as item_status,
+                li.probability_percent, li.sort_order, li.status, i.status as item_status,
                 ${IN_SEASON_SQL} as in_season
          from item_location_items li
          join items i on i.id = li.item_id
@@ -189,7 +191,7 @@ export async function testPoint(lng: number, lat: number): Promise<PointTestResu
   const items = new Map<string, EffectiveItem>();
   for (const g of [...rolled.values()].sort((a, b) => a.id - b.id)) {
     for (const l of g.loot) {
-      if (!l.in_season || l.item_status !== 'active') continue;
+      if (!l.in_season || l.status !== 'active' || l.item_status !== 'active') continue;
       const entry = items.get(l.item_alias) ?? { item_alias: l.item_alias, item_name: l.item_name, offers: [] };
       entry.offers.push({
         group_name: g.name,

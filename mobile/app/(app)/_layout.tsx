@@ -187,6 +187,8 @@ export default function AppLayout() {
       <Stack.Screen name="zones" options={{ title: 'საბზონები', headerRight: () => infoAndSearch('zones') }} />
       <Stack.Screen name="new-users" options={{ title: 'ახალი მომხმარებლები' }} />
       <Stack.Screen name="heatmap" options={{ title: 'პოსტების რუკა' }} />
+      <Stack.Screen name="map" options={{ title: 'რუკა', headerRight: () => null }} />
+      <Stack.Screen name="trades" options={{ title: 'გაცვლები', headerRight: () => null }} />
       <Stack.Screen name="about" options={{ title: 'ჩვენ შესახებ', headerRight: () => null }} />
       <Stack.Screen name="quest-log" options={{ title: 'მისიების ჟურნალი', headerRight: () => null }} />
       <Stack.Screen

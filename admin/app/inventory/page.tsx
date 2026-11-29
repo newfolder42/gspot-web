@@ -74,6 +74,7 @@ export default async function InventoryPage({
             ),
           },
           { header: 'რაოდენობა', cell: (r) => r.count },
+          { header: 'სულ მიღებული', cell: (r) => r.lifetime_count },
           { header: 'წყარო', cell: (r) => r.source },
           {
             header: 'დეტალები',

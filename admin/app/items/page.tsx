@@ -1,10 +1,18 @@
-import { createItem } from '@/actions/inventory';
+import { createItem, updateItemTradeSettings } from '@/actions/inventory';
 import ActionForm from '@/components/action-form';
 import CreateModal from '@/components/create-modal';
 import ItemIcon from '@/components/item-icon';
+import ItemTradeFields from '@/components/item-trade-fields';
 import { DataGrid, Field, inputClass, PageHeader } from '@/components/ui';
 import { formatDateTime } from '@/lib/dates';
-import { getItems, getTypes, type TypeRow } from '@/lib/inventory';
+import {
+  getCharacterOptions,
+  getItems,
+  getTypes,
+  type CharacterOption,
+  type ItemRow,
+  type TypeRow,
+} from '@/lib/inventory';
 import {
   ACTIVE_STATUS_LABELS,
   ITEM_QUALITIES,
@@ -25,8 +33,43 @@ function groupByCategory(types: TypeRow[]): [string, TypeRow[]][] {
   return [...groups.entries()];
 }
 
+/** Whether the item is tradable, with the places the bag lists for it. */
+function tradeCell(i: ItemRow) {
+  return (
+    <div>
+      <div>{i.tradable ? 'კი' : 'არა'}</div>
+      {i.trade_hints.length > 0 && (
+        // places of a non-tradable item are kept but not shown to users
+        <ul className={`text-xs ${i.tradable ? 'text-zinc-500 dark:text-zinc-400' : 'text-zinc-400 line-through'}`}>
+          {i.trade_hints.map((h) => (
+            <li key={h.id}>
+              {h.zone_name} » {h.name}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function editTradeCell(i: ItemRow, characters: CharacterOption[]) {
+  return (
+    <CreateModal edit label="რედაქტირება" title={`გაცვლა - ${i.name}`}>
+      <ActionForm action={updateItemTradeSettings}>
+        <input type="hidden" name="itemId" value={i.id} />
+        <ItemTradeFields
+          characters={characters}
+          tradable={i.tradable}
+          lifetimeLimit={i.lifetime_limit}
+          selectedIds={i.trade_hints.map((h) => h.id)}
+        />
+      </ActionForm>
+    </CreateModal>
+  );
+}
+
 export default async function ItemsPage() {
-  const [items, types] = await Promise.all([getItems(), getTypes()]);
+  const [items, types, characters] = await Promise.all([getItems(), getTypes(), getCharacterOptions()]);
 
   return (
     <>
@@ -89,6 +132,8 @@ export default async function ItemsPage() {
               დაგროვებადი
             </label>
 
+            <ItemTradeFields characters={characters} />
+
             <Field label="სურათი">
               <input
                 name="icon"
@@ -125,12 +170,15 @@ export default async function ItemsPage() {
           { header: 'ტიპი', cell: (i) => i.type_name ?? '-' },
           { header: 'კატეგორია', cell: (i) => i.category_name ?? '-' },
           { header: 'დაგროვებადი', cell: (i) => (i.stackable ? 'კი' : 'არა') },
+          { header: 'გაცვლა', cell: tradeCell },
+          { header: 'ლიმიტი', cell: (i) => i.lifetime_limit ?? '-' },
           {
             header: 'სტატუსი',
             cell: (i) => ACTIVE_STATUS_LABELS[i.status as ActiveStatus] ?? i.status,
           },
           { header: 'რიგითობა', cell: (i) => i.sort_order },
           { header: 'თარიღი', cell: (i) => formatDateTime(i.created_at), className: 'whitespace-nowrap' },
+          { header: 'მოქმედებები', cell: (i) => editTradeCell(i, characters) },
         ]}
       />
     </>

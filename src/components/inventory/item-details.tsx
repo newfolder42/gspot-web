@@ -1,5 +1,12 @@
+import { TradeIcon } from '@/components/icons';
 import { formatPhotoTakenDate } from '@/lib/dates';
-import { itemQualityColor, itemQualityLabel, showsItemCount } from '@/types/item';
+import {
+  formatReservedLine,
+  ITEM_TRADABLE_LABEL,
+  itemQualityColor,
+  itemQualityLabel,
+  showsItemCount,
+} from '@/types/item';
 import type { FoundItemType, InventoryItemType, ItemDefinition, PostItemType } from '@/types/item';
 import ItemIcon from './item-icon';
 
@@ -11,6 +18,7 @@ const TOOLTIP_BG = 'rgba(7, 11, 28, 0.96)';
 const TOOLTIP_BORDER = '#4b5065';
 const FLAVOR_COLOR = '#ffd100';
 const MUTED_COLOR = '#9d9d9d';
+const TRADE_COLOR = '#5eead4';
 
 type AnyItem = ItemDefinition | InventoryItemType | FoundItemType | PostItemType;
 
@@ -44,6 +52,9 @@ export default function ItemDetails({
   const acquired = acquiredLine(item);
   // Catalog rows may have no flavour text, or only whitespace — skip the line either way.
   const description = item.description?.trim();
+  // Only a bag entry carries it: a loot window or a reward tile says nothing about trading.
+  const tradable = isOwned(item) && item.tradable;
+  const tradeHints = tradable ? item.tradeHints : [];
 
   return (
     <div className="flex items-start gap-1.5">
@@ -76,6 +87,24 @@ export default function ItemDetails({
           <p className="mt-1.5 text-xs leading-snug break-words" style={{ color: FLAVOR_COLOR }}>
             &ldquo;{description}&rdquo;
           </p>
+        )}
+
+        {tradable && (
+          <div className="mt-1.5 text-xs leading-snug break-words">
+            <p className="flex items-center gap-1" style={{ color: TRADE_COLOR }}>
+              <TradeIcon className="w-3.5 h-3.5 shrink-0" />
+              {ITEM_TRADABLE_LABEL}
+            </p>
+            {tradeHints.map((hint, index) => (
+              <p key={index} className="mt-0.5 text-zinc-200">
+                {hint.zoneName} » {hint.characterName}
+              </p>
+            ))}
+          </div>
+        )}
+
+        {isOwned(item) && item.reserved > 0 && (
+          <p className="mt-1.5 text-xs text-amber-300">{formatReservedLine(item.reserved)}</p>
         )}
 
         {acquired && (

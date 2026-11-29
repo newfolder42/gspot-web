@@ -239,7 +239,9 @@ export function AppDrawer({ open, onClose, onOpen }: Props) {
                 <DrawerLink icon="eye" label="დამალობანა" onPress={() => nav('/(app)/hide-and-seek')} />
                 <DrawerLink icon="users" label="მომხმარებლები" onPress={() => nav('/(app)/new-users')} />
                 <DrawerLink icon="grid" label="საბზონები" onPress={() => nav('/(app)/zones')} />
-                <DrawerLink icon="map" label="რუკა" onPress={() => nav('/(app)/heatmap')} />
+                <DrawerLink icon="map" label="რუკა" onPress={() => nav('/(app)/map')} />
+                <DrawerLink icon="repeat" label="გაცვლები" onPress={() => nav('/(app)/trades')} />
+                <DrawerLink icon="target" label="პოსტების რუკა" onPress={() => nav('/(app)/heatmap')} />
                 <DrawerLink icon="bell" label="შეტყობინებები" onPress={() => nav('/(app)/(tabs)/notifications')} />
 
                 {/* My zones */}

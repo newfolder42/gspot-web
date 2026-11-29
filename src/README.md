@@ -69,7 +69,7 @@ repo/
 
 ## Prerequisites
 
-- Node.js 20 or newer
+- Node.js 24 LTS (the version the Docker image runs)
 - npm
 - Docker Desktop or another PostgreSQL instance
 - A Mapbox token for map features

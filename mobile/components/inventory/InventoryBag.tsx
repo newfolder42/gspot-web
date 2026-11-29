@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { Feather } from '@expo/vector-icons';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { inventoryApi } from '@/lib/inventory';
-import { INVENTORY_PAGE_SIZE, itemQualityColor, showsItemCount } from '@/types/item';
+import {
+  formatReservedLine,
+  INVENTORY_PAGE_SIZE,
+  ITEM_TRADABLE_LABEL,
+  itemQualityColor,
+  showsItemCount,
+} from '@/types/item';
 import type { InventoryItemType } from '@/types/item';
 import { Colors, useTheme } from '@/constants/colors';
 import { ItemIcon } from './ItemIcon';
@@ -17,11 +23,35 @@ function Slot({ item, size, onPress }: { item: InventoryItemType; size: number; 
   return (
     <Pressable
       onPress={onPress}
-      accessibilityLabel={showsItemCount(item) ? `${item.name} (${item.count})` : item.name}
+      accessibilityLabel={[
+        showsItemCount(item) ? `${item.name} (${item.count})` : item.name,
+        item.tradable ? ITEM_TRADABLE_LABEL : null,
+        item.reserved ? formatReservedLine(item.reserved) : null,
+      ]
+        .filter(Boolean)
+        .join(', ')}
       className="rounded items-center justify-center bg-zinc-100 dark:bg-zinc-900"
       style={{ width: size, height: size, borderWidth: 2, borderColor: itemQualityColor(item.quality) }}
     >
       <ItemIcon iconUrl={item.iconUrl} size={Math.round(size * 0.62)} />
+      {/* Top-left, so it never meets the stack size. */}
+      {item.tradable && (
+        <View
+          className="absolute top-0.5 left-0.5 w-[18px] h-[18px] rounded-sm items-center justify-center"
+          style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}
+        >
+          <MaterialCommunityIcons name="swap-horizontal" size={14} color="#5eead4" />
+        </View>
+      )}
+      {/* Bottom-left: some or all of it is set aside by a waiting trade request. */}
+      {!!item.reserved && (
+        <View
+          className="absolute bottom-0.5 left-0.5 w-[18px] h-[18px] rounded-sm items-center justify-center"
+          style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}
+        >
+          <Feather name="lock" size={11} color="#fcd34d" />
+        </View>
+      )}
       {/* Stack size, bottom-right like a WoW bag slot. Unique items never show a number. */}
       {showsItemCount(item) && (
         <Text

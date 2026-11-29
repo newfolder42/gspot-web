@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import InventoryBag from '@/components/inventory/inventory-bag';
@@ -32,6 +33,11 @@ export default async function InventoryPage({ searchParams }: Props) {
   return (
     <div className="max-w-3xl mx-auto py-4 px-2">
       <InventoryBag initial={inventory} pageSize={pageSize} />
+      <p className="pt-3 text-right">
+        <Link href="/trades" className="text-sm font-medium text-teal-600 dark:text-teal-400 hover:underline">
+          გაცვლები
+        </Link>
+      </p>
     </div>
   );
 }

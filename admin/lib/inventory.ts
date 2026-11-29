@@ -34,8 +34,15 @@ export type ItemRow = {
   sort_order: number;
   type_name: string | null;
   category_name: string | null;
+  tradable: boolean;
+  /** null means no cap on how many one user can ever receive */
+  lifetime_limit: number | null;
+  /** where the bag says to take it, in the order shown */
+  trade_hints: CharacterOption[];
   created_at: Date;
 };
+
+export type CharacterOption = { id: number; name: string; zone_name: string };
 
 export type GroupRef = { id: number; name: string; status: string };
 
@@ -74,6 +81,8 @@ export type LocationItemRow = {
   grant_mode: string;
   probability_percent: number | null;
   sort_order: number;
+  /** a disabled row is never rolled */
+  status: string;
   created_at: Date;
 };
 
@@ -103,11 +112,33 @@ export async function getItems(): Promise<ItemRow[]> {
   const res = await query<ItemRow>(
     `select i.id, i.alias, i.name, i.description, i.icon_url, i.quality, i.stackable,
             i.status, i.sort_order, i.created_at,
-            t.name as type_name, c.name as category_name
+            t.name as type_name, c.name as category_name,
+            i.tradable, i.lifetime_limit,
+            coalesce((
+              select json_agg(
+                       json_build_object('id', zc.id, 'name', zc.name, 'zone_name', z.name)
+                       order by h.sort_order, zc.id
+                     )
+              from item_trade_hints h
+              join zone_quest_characters zc on zc.id = h.character_id
+              join zones z on z.id = zc.zone_id
+              where h.item_id = i.id
+            ), '[]'::json) as trade_hints
      from items i
      left join item_types t on t.id = i.type_id
      left join item_categories c on c.id = t.category_id
      order by i.id desc`
+  );
+  return res.rows;
+}
+
+/** Every zone character, for picking where an item can be traded. */
+export async function getCharacterOptions(): Promise<CharacterOption[]> {
+  const res = await query<CharacterOption>(
+    `select zc.id::int as id, zc.name, z.name as zone_name
+     from zone_quest_characters zc
+     join zones z on z.id = zc.zone_id
+     order by z.name, zc.name, zc.id`
   );
   return res.rows;
 }
@@ -149,7 +180,7 @@ export async function getLocationItems(groupId: number | null): Promise<Location
   const res = await query<LocationItemRow>(
     `select li.id, li.group_id, g.name as group_name,
             i.alias as item_alias, i.name as item_name, i.icon_url as item_icon_url, i.quality as item_quality,
-            li.grant_mode, li.probability_percent, li.sort_order, li.created_at
+            li.grant_mode, li.probability_percent, li.sort_order, li.status, li.created_at
      from item_location_items li
      join item_location_groups g on g.id = li.group_id
      join items i on i.id = li.item_id
@@ -177,6 +208,8 @@ export type UserItemRow = {
   item_icon_url: string | null;
   item_quality: string;
   count: number;
+  /** everything ever received; `count` is what is still held, which may be 0 */
+  lifetime_count: number;
   source: string;
   source_details: Record<string, unknown>;
   created_at: Date;
@@ -189,7 +222,7 @@ export async function getUserItems(userId: number | null): Promise<UserItemRow[]
   const res = await query<UserItemRow>(
     `select ui.id::int as id, ui.user_id::int as user_id, u.alias as user_alias,
             i.alias as item_alias, i.name as item_name, i.icon_url as item_icon_url, i.quality as item_quality,
-            ui.count, ui.source, ui.source_details, ui.created_at
+            ui.count, ui.lifetime_count, ui.source, ui.source_details, ui.created_at
      from user_items ui
      join users u on u.id = ui.user_id
      join items i on i.id = ui.item_id

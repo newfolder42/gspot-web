@@ -154,7 +154,7 @@ async function getLootTable(groupIds: number[]): Promise<Map<number, LootRow[]>>
     `select li.group_id, i.alias, li.grant_mode, li.probability_percent
      from item_location_items li
      join items i on i.id = li.item_id
-     where li.group_id = any($1::int[]) and i.status = 'active'
+     where li.group_id = any($1::int[]) and li.status = 'active' and i.status = 'active'
        and ${IN_SEASON_SQL}
      order by li.group_id, li.sort_order, li.id`,
     [groupIds]
@@ -197,9 +197,9 @@ function rollLoot(loot: LootRow[]): string[] {
  * The loot belongs to groups, not to locations: every active group any matched location is
  * a member of is rolled, once each however many of its locations matched. An item that
  * several rolled groups offer is still granted once per find — a stackable one goes up by
- * one, not by the number of groups that listed it. Items the user already holds are silently
- * skipped — a location keeps giving to new finders forever, but never twice to the same
- * person.
+ * one, not by the number of groups that listed it. A unique item the user already holds, or
+ * any item they have reached the lifetime limit of, is silently skipped — a location keeps
+ * giving to new finders forever.
  *
  * Throws on failure; the public wrappers below swallow it, because a failure here must
  * never fail the post or the guess.
@@ -252,8 +252,8 @@ async function rollAndGrantItems({
 
   const found: FoundItemType[] = [];
   for (const [alias, { groupId, location }] of wins) {
-    // null means a unique item the user already had — nothing more to give for it.
-    // A stackable item always comes back, with its raised count.
+    // null means there is nothing to give: a unique item the user already has, or any item
+    // at its lifetime limit. Otherwise it comes back with the resulting count.
     const item = await grantItemToUser(userId, alias, 'found', {
       ...sourceDetails,
       locationId: location.id,

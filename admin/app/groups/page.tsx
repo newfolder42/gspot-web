@@ -3,11 +3,13 @@ import {
   addLocationsToGroup,
   createLocationGroup,
   createLocationItem,
+  setLocationItemStatus,
 } from '@/actions/inventory';
 import ActionForm from '@/components/action-form';
 import CreateModal from '@/components/create-modal';
 import ItemIcon from '@/components/item-icon';
 import LootModeFields from '@/components/loot-mode-fields';
+import StatusToggle from '@/components/status-toggle';
 import { DataGrid, Field, inputClass, PageHeader } from '@/components/ui';
 import { formatDateTime } from '@/lib/dates';
 import {
@@ -209,6 +211,16 @@ export default async function GroupsPage({
               cell: (li) => (li.probability_percent === null ? '-' : `${li.probability_percent}%`),
             },
             { header: 'რიგითობა', cell: (li) => li.sort_order },
+            {
+              header: 'ვარდნა',
+              cell: (li) => (
+                <StatusToggle
+                  label={`ვარდნა: ${li.item_name}`}
+                  status={li.status}
+                  action={setLocationItemStatus.bind(null, li.id)}
+                />
+              ),
+            },
             { header: 'თარიღი', cell: (li) => formatDateTime(li.created_at), className: 'whitespace-nowrap' },
           ]}
         />

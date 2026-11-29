@@ -29,6 +29,13 @@ export async function openNotificationRoute(route: string | null, router: Router
     return;
   }
 
+  // /trades[?tab=approvals] — my trades, and the requests waiting for my approval
+  if (segments[0] === 'trades') {
+    const tab = /(?:^|&)tab=approvals(?:&|$)/.test(search) ? 'approvals' : 'mine';
+    router.push({ pathname: '/(app)/trades' as never, params: { tab } });
+    return;
+  }
+
   // /post/:id[?commentId=]
   if (segments[0] === 'post' && segments[1]) {
     router.push({

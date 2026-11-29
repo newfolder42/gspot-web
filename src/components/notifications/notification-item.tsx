@@ -5,7 +5,7 @@ import Link from "next/link";
 import { NotificationType, NotificationPostVoteCreatedDetailsType, getNotificationContentMessage, getNotificationRoute } from "@/types/notification";
 import TimePassed from "@/components/common/time-passed";
 import { markAsRead, markAsUnread } from "@/actions/notifications";
-import { MapPinIcon, ImageIcon, AlertTriangleIcon, UsersIcon, InfoIcon, TrophyIcon, MessageIcon, CameraIcon, CompassIcon, CheckmarkCircleIcon, XCircleIcon, FlagIcon, UpvoteIcon, DownvoteIcon, GiftIcon, EyeIcon, BackpackIcon } from "@/components/icons";
+import { MapPinIcon, ImageIcon, AlertTriangleIcon, UsersIcon, InfoIcon, TrophyIcon, MessageIcon, CameraIcon, CompassIcon, CheckmarkCircleIcon, XCircleIcon, FlagIcon, UpvoteIcon, DownvoteIcon, GiftIcon, EyeIcon, BackpackIcon, TradeIcon } from "@/components/icons";
 
 export function NotificationIcon({ type, details, className }: { type: NotificationType['type']; details?: NotificationType['details']; className?: string }) {
   const cls = className ?? "w-4 h-4 shrink-0";
@@ -39,6 +39,10 @@ export function NotificationIcon({ type, details, className }: { type: Notificat
     case 'hide-and-seek-found':
     case 'hide-and-seek-ended': return <EyeIcon className={cls} />;
     case 'item-found': return <BackpackIcon className={cls} />;
+    case 'trade-requested':
+    case 'trade-approved':
+    case 'trade-rejected':
+    case 'trade-expired': return <TradeIcon className={cls} />;
     case 'post-location-disputed':
     case 'post-location-flagged':
     case 'post-location-correction-needed':

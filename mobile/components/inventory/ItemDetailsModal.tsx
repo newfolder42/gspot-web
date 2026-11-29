@@ -1,7 +1,7 @@
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useDialogScrollHeight } from '@/lib/layout';
-import type { InventoryItemType, ItemDefinition } from '@/types/item';
+import type { InventoryItemType, ItemDefinition, PostItemType } from '@/types/item';
 import { ItemDetails } from './ItemDetails';
 
 /** Tap a slot to see the wowhead-style card — the app's stand-in for a hover tooltip. */
@@ -9,7 +9,7 @@ export function ItemDetailsModal({
   item,
   onClose,
 }: {
-  item: ItemDefinition | InventoryItemType;
+  item: ItemDefinition | InventoryItemType | PostItemType;
   onClose: () => void;
 }) {
   const maxHeight = useDialogScrollHeight(40, 400);

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { RefreshControl } from 'react-native';
+import { Pressable, RefreshControl, Text } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import { InventoryBag } from '@/components/inventory/InventoryBag';
@@ -13,6 +14,7 @@ export default function InventoryScreen() {
   const insets = useSafeAreaInsets();
   const { gutter } = useLayout();
   const queryClient = useQueryClient();
+  const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
 
   // The bag owns its query (page + search filter live inside it), so refresh whatever
@@ -35,6 +37,9 @@ export default function InventoryScreen() {
       }
     >
       <InventoryBag />
+      <Pressable onPress={() => router.push('/(app)/trades' as never)} hitSlop={6} className="self-end mt-3">
+        <Text className="text-brand text-sm font-semibold">გაცვლები</Text>
+      </Pressable>
     </KeyboardScrollView>
   );
 }

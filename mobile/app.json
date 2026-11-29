@@ -2,7 +2,7 @@
   "expo": {
     "name": "G'Spot",
     "slug": "gspot-mobile",
-    "version": "0.14.22",
+    "version": "0.15.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -57,7 +57,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "G'Spot იყენებს შენს ლოკაციას მისიის ამოცანების ადგილზე დასადასტურებლად."
+          "locationWhenInUsePermission": "G'Spot იყენებს შენს ლოკაციას მისიის ამოცანების ადგილზე დასადასტურებლად და რუკაზე შენი პოზიციის საჩვენებლად."
         }
       ],
       [

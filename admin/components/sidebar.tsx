@@ -17,6 +17,15 @@ const CARDS = [
     ],
   },
   {
+    title: 'გაცვლა',
+    links: [
+      { href: '/characters', label: 'პერსონაჟები რუკაზე' },
+      { href: '/offers', label: 'შეთავაზებები' },
+      { href: '/approvers', label: 'დამდასტურებლები' },
+      { href: '/trades', label: 'გაცვლები' },
+    ],
+  },
+  {
     title: 'რეპორტები',
     links: [{ href: '/reports', label: 'რეპორტები' }],
   },

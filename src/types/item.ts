@@ -4,7 +4,7 @@ export const ITEM_QUALITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'
 export type ItemQuality = (typeof ITEM_QUALITIES)[number];
 
 /** Where a held item came from — matches `user_items.source`. */
-export type ItemSource = 'found' | 'quest' | 'achievement' | 'manual';
+export type ItemSource = 'found' | 'quest' | 'achievement' | 'manual' | 'trade';
 
 /**
  * Quality colours, WoW's palette with one deliberate change: uncommon is a muted green
@@ -63,13 +63,33 @@ export type ItemDefinition = {
   stackable: boolean;
 };
 
+/** A place a tradable item can be taken to — picked by hand per item (`item_trade_hints`). */
+export type ItemTradeHint = {
+  zoneName: string;
+  characterName: string;
+};
+
+/** What the bag prints under a tradable item, and what its slot badge is called. */
+export const ITEM_TRADABLE_LABEL = 'შეიძლება გაცვლა';
+
 /** A catalog item the user actually holds. */
 export type InventoryItemType = ItemDefinition & {
   acquiredAt: string;
   source: ItemSource;
   /** Always 1 unless the item is stackable. Only rendered when `stackable`. */
   count: number;
+  /** Marked exchangeable in the catalog; the slot shows a badge for it. */
+  tradable: boolean;
+  /** Where to take it. Empty unless it is tradable and places were listed for it. */
+  tradeHints: ItemTradeHint[];
+  /** How many of `count` are set aside by trade requests waiting for approval. */
+  reserved: number;
 };
+
+/** The bag's line about units a waiting trade request has set aside. */
+export function formatReservedLine(reserved: number): string {
+  return `დაჯავშნილია გაცვლისთვის: ${reserved}`;
+}
 
 /** Whether a slot should print a number — the count is meaningless on a unique item. */
 export function showsItemCount(item: { stackable: boolean }): boolean {

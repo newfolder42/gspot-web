@@ -24,6 +24,8 @@ export default function robots(): MetadataRoute.Robots {
         '/to-guess',
         '/new-zone',
         '/quests',
+        '/map',
+        '/trades',
         '/account/*/heatmap',
         '/zone/*/settings',
         '/zone/*/submit',

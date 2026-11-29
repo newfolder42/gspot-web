@@ -3,7 +3,7 @@
 export const ITEM_QUALITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
 export type ItemQuality = (typeof ITEM_QUALITIES)[number];
 
-export type ItemSource = 'found' | 'quest' | 'achievement' | 'manual';
+export type ItemSource = 'found' | 'quest' | 'achievement' | 'manual' | 'trade';
 
 /**
  * Quality colours — the same hex table the web bag uses. Uncommon is a muted green rather
@@ -59,12 +59,32 @@ export type ItemDefinition = {
   stackable: boolean;
 };
 
+/** A place a tradable item can be taken to, picked by hand per item. */
+export type ItemTradeHint = {
+  zoneName: string;
+  characterName: string;
+};
+
+/** What the bag prints under a tradable item, and what its slot badge is called. */
+export const ITEM_TRADABLE_LABEL = 'შეიძლება გაცვლა';
+
 export type InventoryItemType = ItemDefinition & {
   acquiredAt: string;
   source: ItemSource;
   /** Always 1 unless the item is stackable. Only rendered when `stackable`. */
   count: number;
+  /** Both optional: a server older than trading sends neither. */
+  tradable?: boolean;
+  /** Where to take it. Empty unless it is tradable and places were listed for it. */
+  tradeHints?: ItemTradeHint[];
+  /** How many of `count` are set aside by trade requests waiting for approval. */
+  reserved?: number;
 };
+
+/** The bag's line about units a waiting trade request has set aside. */
+export function formatReservedLine(reserved: number): string {
+  return `დაჯავშნილია გაცვლისთვის: ${reserved}`;
+}
 
 /** Whether a slot should print a number — the count is meaningless on a unique item. */
 export function showsItemCount(item: { stackable: boolean }): boolean {
