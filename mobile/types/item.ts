@@ -1,5 +1,7 @@
 /** Mirrors web src/types/item.ts (the parts the app needs). */
 
+import type { WalletBalanceType } from '@/types/currency';
+
 export const ITEM_QUALITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
 export type ItemQuality = (typeof ITEM_QUALITIES)[number];
 
@@ -109,6 +111,8 @@ export type InventoryPageType = {
   total: number;
   totalPages: number;
   totalOwned: number;
+  /** the viewer's balances; theirs alone */
+  wallet: WalletBalanceType[];
 };
 
 /**

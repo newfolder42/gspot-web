@@ -16,6 +16,7 @@ import { query, withTransaction } from '@/lib/db';
 import {
   ACTIVE_STATUSES,
   LIMIT_PERIODS,
+  OFFER_CURRENCY_SLOTS,
   OFFER_LINE_SLOTS,
   TRADE_MODES,
   type ActiveStatus,
@@ -96,6 +97,45 @@ function formLines(formData: FormData, side: Line['side']): Line[] | string {
   return lines;
 }
 
+type CurrencyLine = { side: 'cost' | 'reward'; currencyId: number; amount: number };
+
+const amountError = 'ვალუტის რაოდენობა უნდა იყოს მთელი რიცხვი, 1 ან მეტი';
+const currencyLineSchema = z.object({
+  currencyId: z.coerce.number().int().positive(),
+  amount: z.preprocess(
+    (v) => emptyToUndefined(v) ?? 1,
+    z.coerce.number({ error: amountError }).int(amountError).min(1, amountError)
+  ),
+});
+
+/** The filled currency rows of one side of the form; a row without a currency is skipped. */
+function formCurrencyLines(formData: FormData, side: CurrencyLine['side']): CurrencyLine[] | string {
+  const lines: CurrencyLine[] = [];
+  for (let slot = 0; slot < OFFER_CURRENCY_SLOTS; slot++) {
+    const currencyId = formData.get(`${side}Currency${slot}`);
+    if (!currencyId) continue;
+
+    const parsed = currencyLineSchema.safeParse({ currencyId, amount: formData.get(`${side}CurrencyAmount${slot}`) });
+    if (!parsed.success) return firstError(parsed.error);
+    lines.push({ side, ...parsed.data });
+  }
+  return lines;
+}
+
+/** A currency must exist and be switched on, and appears once in the whole offer. */
+async function checkCurrencyLines(lines: CurrencyLine[]): Promise<string | null> {
+  if (lines.length === 0) return null;
+  if (new Set(lines.map((l) => l.currencyId)).size !== lines.length) {
+    return 'ერთი ვალუტა შეთავაზებაში მხოლოდ ერთხელ შეიძლება';
+  }
+
+  const res = await query<{ id: number }>(
+    `select id from currencies where id = any($1::int[]) and status = 'active'`,
+    [lines.map((l) => l.currencyId)]
+  );
+  return res.rows.length === lines.length ? null : 'ვალუტა ვერ მოიძებნა ან გამორთულია';
+}
+
 /**
  * What would make an offer unusable. The app hides such an offer without a word, so it is
  * refused here, where there is someone to tell.
@@ -124,6 +164,8 @@ async function checkLines(lines: Line[]): Promise<string | null> {
   return null;
 }
 
+const xpError = 'გამოცდილება უნდა იყოს მთელი რიცხვი, 0 ან მეტი';
+
 const createSchema = z
   .object({
     ...termsShape,
@@ -135,12 +177,31 @@ const createSchema = z
       .trim()
       .max(200, 'რეალური ჯილდო მაქსიმუმ 200 სიმბოლოა')
       .transform((v) => v || null),
+    realCost: z
+      .string()
+      .trim()
+      .max(200, 'რეალური გადასახდელი მაქსიმუმ 200 სიმბოლოა')
+      .transform((v) => v || null),
+    xpReward: z.preprocess(
+      (v) => emptyToUndefined(v) ?? 0,
+      z.coerce.number({ error: xpError }).int(xpError).min(0, xpError)
+    ),
   })
   .superRefine(checkTerms)
   .superRefine((offer, ctx) => {
-    // somebody has to hand a real thing over
+    // somebody has to hand a real thing over, or take one
     if (offer.realReward && offer.mode !== 'manual') {
       ctx.addIssue({ code: 'custom', message: 'რეალური ჯილდო მხოლოდ დასადასტურებელ შეთავაზებას შეიძლება ჰქონდეს' });
+    }
+    if (offer.realCost && offer.mode !== 'manual') {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'რეალური გადასახდელი მხოლოდ დასადასტურებელ შეთავაზებას შეიძლება ჰქონდეს',
+      });
+    }
+    // experience can be farmed: it needs a cap per person
+    if (offer.xpReward > 0 && offer.perUserLimit === undefined) {
+      ctx.addIssue({ code: 'custom', message: 'გამოცდილების მქონე შეთავაზებას ლიმიტი სჭირდება' });
     }
   });
 
@@ -153,20 +214,34 @@ export async function createOffer(_prev: ActionState, formData: FormData): Promi
   if (typeof costs === 'string') return fail(costs);
   const rewards = formLines(formData, 'reward');
   if (typeof rewards === 'string') return fail(rewards);
-  if (costs.length === 0) return fail('მიუთითე, რას აძლევს მომხმარებელი');
-  if (rewards.length === 0 && !offer.realReward) return fail('მიუთითე, რას იღებს მომხმარებელი');
+  const currencyCosts = formCurrencyLines(formData, 'cost');
+  if (typeof currencyCosts === 'string') return fail(currencyCosts);
+  const currencyRewards = formCurrencyLines(formData, 'reward');
+  if (typeof currencyRewards === 'string') return fail(currencyRewards);
+  if (costs.length === 0 && currencyCosts.length === 0 && !offer.realCost) {
+    return fail('მიუთითე, რას აძლევს მომხმარებელი');
+  }
+  if (
+    rewards.length === 0 &&
+    currencyRewards.length === 0 &&
+    offer.xpReward === 0 &&
+    !offer.realReward
+  ) {
+    return fail('მიუთითე, რას იღებს მომხმარებელი');
+  }
 
   try {
     const lines = [...costs, ...rewards];
-    const problem = await checkLines(lines);
+    const problem = (await checkLines(lines)) ?? (await checkCurrencyLines([...currencyCosts, ...currencyRewards]));
     if (problem) return fail(problem);
 
-    await withSequenceRepair(['trade_offers', 'trade_offer_lines'], () =>
+    await withSequenceRepair(['trade_offers', 'trade_offer_lines', 'trade_offer_currency_lines'], () =>
       withTransaction(async (client) => {
         const inserted = await client.query<{ id: number }>(
           `insert into trade_offers (character_id, title, status, stock_total, per_user_limit,
-                                     limit_period, starts_on, ends_on, sort_order, mode, real_reward)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
+                                     limit_period, starts_on, ends_on, sort_order, mode, real_reward,
+                                     real_cost, xp_reward)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
           [
             offer.characterId,
             offer.title,
@@ -179,6 +254,8 @@ export async function createOffer(_prev: ActionState, formData: FormData): Promi
             offer.sortOrder,
             offer.mode,
             offer.realReward,
+            offer.realCost,
+            offer.xpReward,
           ]
         );
 
@@ -187,6 +264,14 @@ export async function createOffer(_prev: ActionState, formData: FormData): Promi
             `insert into trade_offer_lines (offer_id, side, item_id, quantity, sort_order)
              values ($1, $2, $3, $4, $5)`,
             [inserted.rows[0].id, line.side, line.itemId, line.quantity, index]
+          );
+        }
+
+        for (const [index, line] of [...currencyCosts, ...currencyRewards].entries()) {
+          await client.query(
+            `insert into trade_offer_currency_lines (offer_id, side, currency_id, amount, sort_order)
+             values ($1, $2, $3, $4, $5)`,
+            [inserted.rows[0].id, line.side, line.currencyId, line.amount, index]
           );
         }
       })
@@ -234,6 +319,10 @@ export async function updateOffer(_prev: ActionState, formData: FormData): Promi
       return fail('მარაგი ვერ იქნება გაცვლილისა და დაჯავშნილის ჯამზე ნაკლები');
     }
   } catch (err) {
+    // the table's own check: an offer that pays experience keeps its limit
+    if ((err as { constraint?: string }).constraint === 'trade_offers_xp_reward_check') {
+      return fail('გამოცდილების მქონე შეთავაზებას ლიმიტი სჭირდება');
+    }
     return dbFailure(err);
   }
 

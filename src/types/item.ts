@@ -1,6 +1,8 @@
 /** ინვენტარი — collectible ნივთები. See migrations/…_inventory-items.js for the schema. */
 
-export const ITEM_QUALITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
+import type { WalletBalanceType } from '@/types/currency';
+
+export const ITEM_QUALITIES =['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
 export type ItemQuality = (typeof ITEM_QUALITIES)[number];
 
 /** Where a held item came from — matches `user_items.source`. */
@@ -116,6 +118,8 @@ export type InventoryPageType = {
   totalPages: number;
   /** every item the user holds, before filters — the bag counter */
   totalOwned: number;
+  /** the viewer's balances; theirs alone, never part of anyone else's view */
+  wallet: WalletBalanceType[];
 };
 
 /**

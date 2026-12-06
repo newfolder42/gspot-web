@@ -1,6 +1,7 @@
 // Server-only helpers behind the `/inventory` action and API route. Deliberately not a
 // "use server" module: grantItemToUser takes an explicit userId, and a server action would
 // let any client mint any item into any account.
+import { getWalletForUser } from '@/lib/currencies';
 import { query } from '@/lib/db';
 import { getCurrentUser } from '@/lib/session';
 import { logerror } from '@/lib/logger';
@@ -95,6 +96,7 @@ const EMPTY_PAGE = (page: number, pageSize: number): InventoryPageType => ({
   total: 0,
   totalPages: 1,
   totalOwned: 0,
+  wallet: [],
 });
 
 // Web entry point — the mobile API calls getInventoryForUser directly.
@@ -149,19 +151,22 @@ export async function getInventoryForUser(
 
     const pageParams = [...params, pageSize, (page - 1) * pageSize];
     // `reserved`: units a waiting trade request has set aside. Still the user's, still shown.
-    const itemsRes = await query(
-      `with ${waitingUnitsCte('$1')}
-       select ${ITEM_COLUMNS}, ${TRADE_COLUMNS}, ui.created_at, ui.source, ui.count,
-              w.units as reserved
-       from user_items ui
-       join items i on i.id = ui.item_id
-       ${ITEM_JOINS}
-       left join waiting w on w.side = 'cost' and w.item_id = ui.item_id
-       where ${where}
-       order by ui.created_at desc, ui.id desc
-       limit $${pageParams.length - 1} offset $${pageParams.length}`,
-      pageParams
-    );
+    const [itemsRes, wallet] = await Promise.all([
+      query(
+        `with ${waitingUnitsCte('$1')}
+         select ${ITEM_COLUMNS}, ${TRADE_COLUMNS}, ui.created_at, ui.source, ui.count,
+                w.units as reserved
+         from user_items ui
+         join items i on i.id = ui.item_id
+         ${ITEM_JOINS}
+         left join waiting w on w.side = 'cost' and w.item_id = ui.item_id
+         where ${where}
+         order by ui.created_at desc, ui.id desc
+         limit $${pageParams.length - 1} offset $${pageParams.length}`,
+        pageParams
+      ),
+      getWalletForUser(userId),
+    ]);
 
     return {
       items: itemsRes.rows.map(mapInventoryRow),
@@ -170,6 +175,7 @@ export async function getInventoryForUser(
       total,
       totalPages,
       totalOwned,
+      wallet,
     };
   } catch (err) {
     await logerror('getInventoryForUser error', [err]);

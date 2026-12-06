@@ -5,12 +5,13 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { query, withTransaction } from '@/lib/db';
 import { schedulePresence, type SchedulePeriod } from '@/lib/characterSchedule';
+import { grantCurrency, lockWalletRows, spendCurrency } from '@/lib/currencies';
 import { eventBus } from '@/lib/eventBus';
 import { haversineMeters } from '@/lib/gpsPhotoGuessScore';
 import { addToBag, type RunQuery } from '@/lib/inventory';
 import { logerror, loginfo } from '@/lib/logger';
 import { evaluateOffer, MAX_TRADE_QUANTITY, refusalFor, type OfferState } from '@/lib/tradeRules';
-import { isLivePendingSql, waitingUnitsCte } from '@/lib/tradeSql';
+import { isLivePendingSql, waitingCurrencyCte, waitingUnitsCte } from '@/lib/tradeSql';
 import type { ItemQuality } from '@/types/item';
 import type { TradeCompletedEvent } from '@/types/events/trade-completed';
 import type { TradeRequestedEvent } from '@/types/events/trade-requested';
@@ -21,6 +22,7 @@ import {
   type ReviewDecision,
   type ReviewRefusal,
   type ReviewResult,
+  type TradeCurrencyLineType,
   type TradeLimitPeriod,
   type TradeLineType,
   type TradeListsType,
@@ -51,7 +53,7 @@ end`;
 const COUNTS_FOR_LIMIT_SQL = `(t.status = 'completed' or ${isLivePendingSql('t')})
   and t.created_at >= ${PERIOD_START_SQL}`;
 
-const OFFER_COLUMNS = `o.id, o.title, o.mode, o.real_reward, o.stock_total, o.stock_used,
+const OFFER_COLUMNS = `o.id, o.title, o.mode, o.real_reward, o.real_cost, o.xp_reward, o.stock_total, o.stock_used,
   o.per_user_limit, o.limit_period, to_char(o.ends_on, 'YYYY-MM-DD') as ends_on,
   (select coalesce(sum(p.quantity), 0)::int from trades p
     where p.offer_id = o.id and ${isLivePendingSql('p')}) as waiting_units`;
@@ -122,9 +124,59 @@ async function getLines(run: RunQuery, offerIds: number[], userId: number): Prom
   });
 }
 
+type CurrencyLineRow = {
+  offerId: number;
+  side: 'cost' | 'reward';
+  currencyId: number;
+  amount: number;
+  line: TradeCurrencyLineType;
+  active: boolean;
+};
+
+/** The currency lines of some offers, each with the viewer's balance in it. */
+async function getCurrencyLines(run: RunQuery, offerIds: number[], userId: number): Promise<CurrencyLineRow[]> {
+  const res = await run(
+    `with ${waitingCurrencyCte('$2')}
+     select l.offer_id, l.side, l.currency_id, l.amount, c.alias, c.name, c.icon_url,
+            c.status as currency_status,
+            coalesce(uc.amount, 0) as held, coalesce(w.units, 0) as reserved
+     from trade_offer_currency_lines l
+     join currencies c on c.id = l.currency_id
+     left join user_currencies uc on uc.currency_id = l.currency_id and uc.user_id = $2
+     left join waiting_currency w on w.currency_id = l.currency_id
+     where l.offer_id = any($1::int[])
+     order by l.offer_id, l.sort_order, l.id`,
+    [offerIds, userId]
+  );
+
+  return res.rows.map((r: any) => {
+    const held = Number(r.held);
+    const reserved = Math.min(held, Number(r.reserved));
+    return {
+      offerId: Number(r.offer_id),
+      side: r.side,
+      currencyId: Number(r.currency_id),
+      amount: Number(r.amount),
+      line: {
+        currency: { alias: r.alias, name: r.name, iconUrl: r.icon_url ?? null },
+        amount: Number(r.amount),
+        held: held - reserved,
+        reserved,
+      },
+      active: r.currency_status === 'active',
+    };
+  });
+}
+
 /** What `tradeRules` needs to know about one offer for one user. */
-function offerState(offer: any, lines: LineRow[], usedByUser: number): OfferState {
+function offerState(offer: any, lines: LineRow[], currencyLines: CurrencyLineRow[], usedByUser: number): OfferState {
   return {
+    currencyCosts: currencyLines
+      .filter((l) => l.side === 'cost')
+      .map((l) => ({ amount: l.amount, held: l.line.held, active: l.active })),
+    currencyRewards: currencyLines.filter((l) => l.side === 'reward').map((l) => ({ active: l.active })),
+    xpReward: Number(offer.xp_reward),
+    hasRealCost: offer.real_cost !== null,
     costs: lines
       .filter((l) => l.side === 'cost')
       .map((l) => ({ quantity: l.quantity, held: l.line.held, tradable: l.tradable })),
@@ -168,6 +220,20 @@ const termLinesSql = (side: 'costs' | 'rewards') => `coalesce((
   left join items i on i.id = (l.value->>'itemId')::int
 ), '[]'::json)`;
 
+/** One side of a trade's stored currency terms, each currency as it looks today. */
+const termCurrenciesSql = (side: 'costs' | 'rewards') => `coalesce((
+  select json_agg(json_build_object(
+           'amount', (l.value->>'amount')::int,
+           'currency', json_build_object(
+             'alias', coalesce(c.alias, l.value->>'alias'),
+             'name', coalesce(c.name, l.value->>'name'),
+             'iconUrl', c.icon_url
+           )
+         ) order by l.ord)
+  from jsonb_array_elements(t.terms->'currencies'->'${side}') with ordinality as l(value, ord)
+  left join currencies c on c.id = (l.value->>'currencyId')::int
+), '[]'::json)`;
+
 /**
  * Whether a user may decide on a request: an active member of its zone who is its owner or
  * admin, or is on the character's approver list — and is not the one asking.
@@ -187,10 +253,13 @@ async function selectRecords(tail: string, params: unknown[]): Promise<TradeReco
     `select t.id, t.quantity, t.created_at, t.expires_at, t.reject_reason,
             case when t.status = 'pending' and t.expires_at <= now() then 'expired' else t.status end as status,
             case when ${isLivePendingSql('t')} then t.code end as code,
-            t.terms->>'real' as real_reward, u.alias as user_alias,
+            t.terms->>'real' as real_reward, t.terms->>'realCost' as real_cost,
+            coalesce((t.terms->>'xp')::int, 0) as xp_reward, u.alias as user_alias,
             zc.name as character_name, z.name as zone_name,
             ${termLinesSql('costs')} as costs,
-            ${termLinesSql('rewards')} as rewards
+            ${termLinesSql('rewards')} as rewards,
+            ${termCurrenciesSql('costs')} as currency_costs,
+            ${termCurrenciesSql('rewards')} as currency_rewards
      from trades t
      join users u on u.id = t.user_id
      left join zone_quest_characters zc on zc.id = t.character_id
@@ -212,7 +281,11 @@ async function selectRecords(tail: string, params: unknown[]): Promise<TradeReco
     userAlias: r.user_alias,
     costs: r.costs,
     rewards: r.rewards,
+    currencyCosts: r.currency_costs,
+    currencyRewards: r.currency_rewards,
+    xpReward: Number(r.xp_reward),
     realReward: r.real_reward ?? null,
+    realCost: r.real_cost ?? null,
   }));
 }
 
@@ -285,13 +358,15 @@ export async function getTradeWindow(userId: number, characterId: number): Promi
     ),
   ]);
 
-  const lines = offersRes.rows.length
-    ? await getLines(query, offersRes.rows.map((o: any) => Number(o.id)), userId)
-    : [];
+  const offerIds = offersRes.rows.map((o: any) => Number(o.id));
+  const [lines, currencyLines] = offerIds.length
+    ? await Promise.all([getLines(query, offerIds, userId), getCurrencyLines(query, offerIds, userId)])
+    : [[], []];
 
   const offers = offersRes.rows.flatMap((o: any): TradeOfferType[] => {
     const own = lines.filter((l) => l.offerId === Number(o.id));
-    const state = offerState(o, own, Number(o.used_by_user));
+    const ownCurrencies = currencyLines.filter((l) => l.offerId === Number(o.id));
+    const state = offerState(o, own, ownCurrencies, Number(o.used_by_user));
     const { maxQuantity, block } = evaluateOffer(state);
     // a half-built or broken offer is the curator's business, not a row in the shop
     if (block === 'unavailable') return [];
@@ -303,7 +378,11 @@ export async function getTradeWindow(userId: number, characterId: number): Promi
         mode: o.mode,
         costs: own.filter((l) => l.side === 'cost').map((l) => l.line),
         rewards: own.filter((l) => l.side === 'reward').map((l) => l.line),
+        currencyCosts: ownCurrencies.filter((l) => l.side === 'cost').map((l) => l.line),
+        currencyRewards: ownCurrencies.filter((l) => l.side === 'reward').map((l) => l.line),
+        xpReward: Number(o.xp_reward),
         realReward: o.real_reward ?? null,
+        realCost: o.real_cost ?? null,
         stockRemaining: state.stockRemaining,
         limit:
           state.userRemaining === null
@@ -491,8 +570,14 @@ async function runTrade(
 
   const itemIds = await client.query(`select item_id from trade_offer_lines where offer_id = $1`, [offerId]);
   await lockBagRows(client, userId, itemIds.rows.map((r: any) => Number(r.item_id)));
+  const currencyIds = await client.query(
+    `select currency_id from trade_offer_currency_lines where offer_id = $1`,
+    [offerId]
+  );
+  await lockWalletRows(run, userId, currencyIds.rows.map((r: any) => Number(r.currency_id)));
 
   const lines = await getLines(run, [offerId], userId);
+  const currencyLines = await getCurrencyLines(run, [offerId], userId);
   const used = await client.query(
     `select coalesce(sum(t.quantity), 0)::int as used
      from trade_offers o
@@ -501,14 +586,30 @@ async function runTrade(
     [offerId, userId]
   );
 
-  const refusal = refusalFor(offerState(offer, lines, Number(used.rows[0].used)), quantity);
+  const refusal = refusalFor(offerState(offer, lines, currencyLines, Number(used.rows[0].used)), quantity);
   if (refusal) throw new Refused(refusal);
 
   const termsOf = (side: 'cost' | 'reward') =>
     lines
       .filter((l) => l.side === side)
       .map((l) => ({ itemId: l.itemId, alias: l.line.item.alias, name: l.line.item.name, quantity: l.quantity }));
-  const terms = { costs: termsOf('cost'), rewards: termsOf('reward'), real: offer.real_reward ?? null };
+  const currencyTermsOf = (side: 'cost' | 'reward') =>
+    currencyLines
+      .filter((l) => l.side === side)
+      .map((l) => ({
+        currencyId: l.currencyId,
+        alias: l.line.currency.alias,
+        name: l.line.currency.name,
+        amount: l.amount,
+      }));
+  const terms = {
+    costs: termsOf('cost'),
+    rewards: termsOf('reward'),
+    currencies: { costs: currencyTermsOf('cost'), rewards: currencyTermsOf('reward') },
+    xp: Number(offer.xp_reward),
+    real: offer.real_reward ?? null,
+    realCost: offer.real_cost ?? null,
+  };
 
   // A manual offer stops here: the row alone sets the price, the stock and the limit aside.
   const manual = offer.mode === 'manual';
@@ -552,6 +653,19 @@ async function runTrade(
     if (!(await takeFromBag(client, userId, cost.itemId, cost.quantity * quantity))) {
       throw new Refused('not_enough_items');
     }
+  }
+
+  for (const cost of currencyLines.filter((l) => l.side === 'cost')) {
+    const spent = await spendCurrency(run, {
+      userId,
+      currencyId: cost.currencyId,
+      amount: cost.amount * quantity,
+      tradeId,
+    });
+    if (!spent) throw new Refused('not_enough_currency');
+  }
+  for (const reward of currencyLines.filter((l) => l.side === 'reward')) {
+    await grantCurrency(run, { userId, currencyId: reward.currencyId, amount: reward.amount * quantity, tradeId });
   }
 
   for (const reward of lines.filter((l) => l.side === 'reward')) {
@@ -647,6 +761,11 @@ class ReviewRefused extends Error {
 type StoredTerms = {
   costs: { itemId: number; quantity: number }[];
   rewards: { itemId: number; quantity: number }[];
+  /** absent on a request filed before currencies existed */
+  currencies?: {
+    costs: { currencyId: number; amount: number }[];
+    rewards: { currencyId: number; amount: number }[];
+  };
 };
 
 type Reviewed = { userId: number; offerId: number | null };
@@ -704,8 +823,15 @@ async function runReview(
   );
   if ((member.rowCount ?? 0) === 0) throw new ReviewRefused('not_member');
 
-  const { costs, rewards } = trade.terms as StoredTerms;
+  const { costs, rewards, currencies } = trade.terms as StoredTerms;
+  const currencyCosts = currencies?.costs ?? [];
+  const currencyRewards = currencies?.rewards ?? [];
   await lockBagRows(client, userId, [...costs, ...rewards].map((line) => line.itemId));
+  await lockWalletRows(
+    (text, params) => client.query(text, params),
+    userId,
+    [...currencyCosts, ...currencyRewards].map((line) => line.currencyId)
+  );
 
   for (const cost of costs) {
     if (!(await takeFromBag(client, userId, cost.itemId, cost.quantity * quantity))) {
@@ -714,6 +840,24 @@ async function runReview(
   }
 
   const run: RunQuery = (text, params) => client.query(text, params);
+
+  for (const cost of currencyCosts) {
+    const spent = await spendCurrency(run, {
+      userId,
+      currencyId: cost.currencyId,
+      amount: cost.amount * quantity,
+      tradeId,
+    });
+    if (!spent) throw new ReviewRefused('not_enough_currency');
+  }
+  for (const reward of currencyRewards) {
+    const currencyRes = await client.query(`select 1 from currencies where id = $1 and status = 'active'`, [
+      reward.currencyId,
+    ]);
+    if ((currencyRes.rowCount ?? 0) === 0) throw new ReviewRefused('unavailable');
+    await grantCurrency(run, { userId, currencyId: reward.currencyId, amount: reward.amount * quantity, tradeId });
+  }
+
   for (const reward of rewards) {
     const itemRes = await client.query(
       `select stackable, lifetime_limit from items where id = $1 and status = 'active'`,

@@ -2,21 +2,24 @@ import { Field, inputClass } from '@/components/ui';
 import {
   LIMIT_PERIOD_LABELS,
   LIMIT_PERIODS,
+  OFFER_CURRENCY_SLOTS,
   OFFER_LINE_SLOTS,
   TRADE_MODE_LABELS,
   TRADE_MODES,
 } from '@/lib/labels';
-import type { OfferItemOption, OfferRow } from '@/lib/offers';
+import type { OfferCurrencyOption, OfferItemOption, OfferRow } from '@/lib/offers';
 
 /** One side of an offer: a few rows of item and quantity. Field names match actions/offers.ts. */
 export function OfferLineFields({
   side,
   legend,
   items,
+  currencies,
 }: {
   side: 'cost' | 'reward';
   legend: string;
   items: OfferItemOption[];
+  currencies: OfferCurrencyOption[];
 }) {
   // only a tradable item can be asked for
   const choices = side === 'cost' ? items.filter((i) => i.tradable) : items;
@@ -41,6 +44,32 @@ export function OfferLineFields({
             step={1}
             defaultValue={1}
             aria-label={`${legend}: რაოდენობა`}
+            className={inputClass}
+          />
+        </div>
+      ))}
+      {Array.from({ length: OFFER_CURRENCY_SLOTS }, (_, slot) => (
+        <div key={`currency-${slot}`} className="grid grid-cols-[1fr_6rem] gap-2">
+          <select
+            name={`${side}Currency${slot}`}
+            defaultValue=""
+            aria-label={`${legend}: ვალუტა`}
+            className={inputClass}
+          >
+            <option value="">-</option>
+            {currencies.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} ({c.alias})
+              </option>
+            ))}
+          </select>
+          <input
+            name={`${side}CurrencyAmount${slot}`}
+            type="number"
+            min={1}
+            step={1}
+            defaultValue={1}
+            aria-label={`${legend}: ვალუტის რაოდენობა`}
             className={inputClass}
           />
         </div>
@@ -76,6 +105,18 @@ export function OfferModeFields() {
         hint="არასავალდებულო, მაგ. 50 ლარიანი ვაუჩერი. მხოლოდ დასადასტურებელ შეთავაზებაზე"
       >
         <input name="realReward" maxLength={200} className={inputClass} />
+      </Field>
+      <Field
+        label="რეალური გადასახდელი"
+        hint="არასავალდებულო, მაგ. პლასტმასის ბოთლი. მომხმარებელი მას დამდასტურებელს გადასცემს. მხოლოდ დასადასტურებელ შეთავაზებაზე"
+      >
+        <input name="realCost" maxLength={200} className={inputClass} />
+      </Field>
+      <Field
+        label="გამოცდილება (გმ)"
+        hint="არასავალდებულო, ერთ გაცვლაზე. საჭიროებს ლიმიტს ქვემოთ"
+      >
+        <input name="xpReward" type="number" min={0} step={1} defaultValue={0} className={inputClass} />
       </Field>
     </>
   );

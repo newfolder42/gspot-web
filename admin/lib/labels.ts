@@ -81,6 +81,9 @@ export const TRADE_STATUS_LABELS: Record<TradeStatus, string> = {
 /** How many price lines, and how many reward lines, the offer form has room for. */
 export const OFFER_LINE_SLOTS = 3;
 
+/** How many currency lines each side of the offer form has room for. */
+export const OFFER_CURRENCY_SLOTS = 2;
+
 /** ISO weekday order: index 0 is 1, Monday. */
 export const WEEKDAY_LABELS = ['ორშ', 'სამ', 'ოთხ', 'ხუთ', 'პარ', 'შაბ', 'კვი'] as const;
 

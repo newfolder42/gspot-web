@@ -1,11 +1,15 @@
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { CurrencyIcon } from '@/components/currency/CurrencyIcon';
 import { ItemIcon } from '@/components/inventory/ItemIcon';
+import { formatCurrencyAmount, type CurrencyType } from '@/types/currency';
 import { itemQualityColor } from '@/types/item';
 import {
   formatTradeDeadline,
+  TRADE_REAL_COST_HINT,
   TRADE_SHOW_CODE_TEXT,
+  TRADE_XP_UNIT,
   TRADE_STATUS_LABELS,
   type TradeItemAmount,
   type TradeRecordType,
@@ -30,6 +34,78 @@ export function RealReward({ text, quantity }: { text: string; quantity: number 
       <Text className="flex-1 text-xs font-medium" style={{ color: REAL_COLOR }}>
         {text}
         {quantity > 1 ? ` × ${quantity}` : ''}
+      </Text>
+    </View>
+  );
+}
+
+const CURRENCY_COLOR = '#fbbf24';
+const XP_COLOR = '#a78bfa';
+
+/** An amount of a currency, laid out like an item line. `held` adds how much the viewer has. */
+export function CurrencyLine({
+  currency,
+  amount,
+  held,
+  reserved = 0,
+  large = false,
+}: {
+  currency: CurrencyType;
+  amount: number;
+  /** the price side says how much the viewer has */
+  held?: number;
+  reserved?: number;
+  large?: boolean;
+}) {
+  return (
+    <View className="flex-row items-center gap-2">
+      <View
+        className={`${large ? 'w-11 h-11' : 'w-9 h-9'} rounded items-center justify-center`}
+        style={{ borderWidth: 2, borderColor: CURRENCY_COLOR, backgroundColor: SLOT_BG }}
+      >
+        <CurrencyIcon iconUrl={currency.iconUrl} size={large ? 28 : 20} />
+      </View>
+      <View className="flex-1">
+        <Text className="text-xs font-medium" style={{ color: CURRENCY_COLOR }}>
+          {currency.name} × {formatCurrencyAmount(amount)}
+        </Text>
+        {held !== undefined && (
+          <Text className={`text-[11px] ${held >= amount ? 'text-zinc-400' : 'text-red-400'}`}>
+            გაქვს {formatCurrencyAmount(held)}
+            {reserved > 0 ? ` (დაჯავშნილი ${formatCurrencyAmount(reserved)})` : ''}
+          </Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
+/** Experience an exchange pays. */
+export function XpLine({ xp, large = false }: { xp: number; large?: boolean }) {
+  return (
+    <View className="flex-row items-center gap-2">
+      <View
+        className={`${large ? 'w-11 h-11' : 'w-9 h-9'} rounded items-center justify-center`}
+        style={{ borderWidth: 2, borderColor: XP_COLOR, backgroundColor: SLOT_BG }}
+      >
+        <Text className="text-xs font-bold" style={{ color: XP_COLOR }}>
+          {TRADE_XP_UNIT}
+        </Text>
+      </View>
+      <Text className="flex-1 text-xs font-medium" style={{ color: XP_COLOR }}>
+        {formatCurrencyAmount(xp)} {TRADE_XP_UNIT}
+      </Text>
+    </View>
+  );
+}
+
+/** A real thing the user hands the approver, with the reminder of whom to give it to. */
+export function RealCost({ text, quantity }: { text: string; quantity: number }) {
+  return (
+    <View>
+      <RealReward text={text} quantity={quantity} />
+      <Text className="mt-0.5 text-[11px] text-zinc-400" style={{ paddingLeft: 52 }}>
+        {TRADE_REAL_COST_HINT}
       </Text>
     </View>
   );
@@ -113,10 +189,18 @@ export function TradeRecord({
         <View className="flex-1 gap-1.5">
           <Text className="text-[11px] uppercase text-zinc-500">{view === 'mine' ? 'აძლევ' : 'აძლევს'}</Text>
           <Lines lines={record.costs} quantity={record.quantity} textClass={textClass} />
+          {record.currencyCosts.map((line) => (
+            <CurrencyLine key={line.currency.alias} currency={line.currency} amount={line.amount * record.quantity} />
+          ))}
+          {!!record.realCost && <RealCost text={record.realCost} quantity={record.quantity} />}
         </View>
         <View className="flex-1 gap-1.5">
           <Text className="text-[11px] uppercase text-zinc-500">{view === 'mine' ? 'იღებ' : 'იღებს'}</Text>
           <Lines lines={record.rewards} quantity={record.quantity} textClass={textClass} />
+          {record.currencyRewards.map((line) => (
+            <CurrencyLine key={line.currency.alias} currency={line.currency} amount={line.amount * record.quantity} />
+          ))}
+          {record.xpReward > 0 && <XpLine xp={record.xpReward * record.quantity} />}
           {!!record.realReward && <RealReward text={record.realReward} quantity={record.quantity} />}
         </View>
       </View>

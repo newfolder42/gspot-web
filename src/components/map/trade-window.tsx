@@ -7,19 +7,20 @@ import { cancelTradeAction, executeTradeAction, loadTradeWindowAction } from '@/
 import { XIcon } from '@/components/icons';
 import ItemDetailsDialog from '@/components/inventory/item-details-dialog';
 import ItemIcon from '@/components/inventory/item-icon';
-import TradeRecord, { RealReward } from '@/components/trade/trade-record';
+import TradeRecord, { CurrencyLine, RealCost, RealReward, XpLine } from '@/components/trade/trade-record';
 import BecomeZoneMemberButton from '@/components/zone/become-zone-member-button';
 import { haversineMeters } from '@/lib/gpsPhotoGuessScore';
 import { formatMapDistance, type MapCharacterType } from '@/types/character-map';
+import { formatCurrencyAmount, type CurrencyType } from '@/types/currency';
 import { itemQualityColor, type PostItemType } from '@/types/item';
 import {
   formatTradeDeadline,
   formatTradeLimit,
-  TRADE_AUTO_CONFIRM_TEXT,
-  TRADE_MANUAL_CONFIRM_TEXT,
   TRADE_MANUAL_LABEL,
   TRADE_REFUSAL_LABELS,
   TRADE_SHOW_CODE_TEXT,
+  TRADE_XP_UNIT,
+  tradeConfirmText,
   tradeMembershipMessage,
   type TradeLineType,
   type TradeOfferType,
@@ -39,7 +40,12 @@ type Coords = { latitude: number; longitude: number };
 type Pending = { offerId: number; quantity: number; requestKey: string };
 
 type Notice =
-  | { kind: 'received'; lines: { item: PostItemType; quantity: number }[] }
+  | {
+      kind: 'received';
+      lines: { item: PostItemType; quantity: number }[];
+      currencies: { currency: CurrencyType; amount: number }[];
+      xp: number;
+    }
   | { kind: 'requested'; code: string; expiresAt: string }
   | { kind: 'refused'; reason: TradeRefusal };
 
@@ -152,6 +158,17 @@ function OfferCard({
               onOpen={onOpenItem}
             />
           ))}
+          {offer.currencyCosts.map((line) => (
+            <CurrencyLine
+              key={line.currency.alias}
+              currency={line.currency}
+              amount={line.amount * quantity}
+              held={line.held}
+              reserved={line.reserved}
+              large
+            />
+          ))}
+          {offer.realCost && <RealCost text={offer.realCost} quantity={quantity} />}
         </div>
         <span aria-hidden className="text-zinc-500">
           →
@@ -167,6 +184,15 @@ function OfferCard({
               onOpen={onOpenItem}
             />
           ))}
+          {offer.currencyRewards.map((line) => (
+            <CurrencyLine
+              key={line.currency.alias}
+              currency={line.currency}
+              amount={line.amount * quantity}
+              large
+            />
+          ))}
+          {offer.xpReward > 0 && <XpLine xp={offer.xpReward * quantity} large />}
           {offer.realReward && <RealReward text={offer.realReward} quantity={quantity} />}
         </div>
       </div>
@@ -176,7 +202,7 @@ function OfferCard({
 
       {confirming ? (
         <div className="mt-2">
-          <p className="text-xs text-zinc-200">{manual ? TRADE_MANUAL_CONFIRM_TEXT : TRADE_AUTO_CONFIRM_TEXT}</p>
+          <p className="text-xs text-zinc-200">{tradeConfirmText(offer)}</p>
           <div className="mt-1.5 flex justify-end gap-2">
             <button
               type="button"
@@ -324,6 +350,11 @@ export default function TradeWindow({
             : {
                 kind: 'received',
                 lines: offer.rewards.map((l) => ({ item: l.item, quantity: l.quantity * pending.quantity })),
+                currencies: offer.currencyRewards.map((l) => ({
+                  currency: l.currency,
+                  amount: l.amount * pending.quantity,
+                })),
+                xp: offer.xpReward * pending.quantity,
               },
       );
       // an error may have left the trade done: keeping the key makes a second try safe
@@ -414,6 +445,16 @@ export default function TradeWindow({
                     {quantity > 1 && ` × ${quantity}`}
                   </li>
                 ))}
+                {notice.currencies.map(({ currency, amount }) => (
+                  <li key={currency.alias} className="text-sm text-amber-300">
+                    {currency.name} × {formatCurrencyAmount(amount)}
+                  </li>
+                ))}
+                {notice.xp > 0 && (
+                  <li className="text-sm text-violet-300">
+                    {formatCurrencyAmount(notice.xp)} {TRADE_XP_UNIT}
+                  </li>
+                )}
               </ul>
             </div>
           )}

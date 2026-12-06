@@ -6,6 +6,7 @@ import { INVENTORY_DEFAULT_PAGE_SIZE } from '@/types/item';
 import type { InventoryItemType, InventoryPageType } from '@/types/item';
 import { BackpackIcon } from '@/components/icons';
 import InfoButton from '@/components/common/info-button';
+import WalletStrip from '@/components/currency/wallet-strip';
 import ItemSlot, { EmptySlot } from './item-slot';
 import ItemDetailsDialog from './item-details-dialog';
 
@@ -79,6 +80,8 @@ export default function InventoryBag({ initial, pageSize = INVENTORY_DEFAULT_PAG
           className="h-9 w-36 sm:w-44 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 text-sm text-zinc-900 dark:text-zinc-100"
         />
       </div>
+
+      <WalletStrip wallet={data.wallet} />
 
       <div
         className={`grid grid-cols-4 sm:grid-cols-8 gap-2 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-2 transition-opacity ${loading ? 'opacity-60' : ''}`}

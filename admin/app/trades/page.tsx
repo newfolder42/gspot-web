@@ -4,12 +4,18 @@ import { findUser } from '@/lib/activities';
 import { formatDateTime } from '@/lib/dates';
 import { TRADE_STATUS_LABELS, TRADE_STATUSES, type TradeStatus } from '@/lib/labels';
 import { accountUrl } from '@/lib/links';
-import { getTrades, TRADES_LIMIT, type TradeRow, type TradeTerm } from '@/lib/offers';
+import { getTrades, TRADES_LIMIT, type TradeCurrencyTerm, type TradeRow, type TradeTerm } from '@/lib/offers';
 
 export const dynamic = 'force-dynamic';
 
 /** One side of a trade, multiplied out by how many exchanges were taken. */
-function termsCell(terms: TradeTerm[], quantity: number, real?: string | null) {
+function termsCell(
+  terms: TradeTerm[],
+  quantity: number,
+  real?: string | null,
+  currencies: TradeCurrencyTerm[] = [],
+  xp = 0
+) {
   return (
     <ul className="text-xs space-y-0.5">
       {terms.map((t) => (
@@ -17,6 +23,12 @@ function termsCell(terms: TradeTerm[], quantity: number, real?: string | null) {
           {t.name} × {t.quantity * quantity}
         </li>
       ))}
+      {currencies.map((c) => (
+        <li key={c.currencyId} className="text-amber-600 dark:text-amber-400">
+          {c.name} × {(c.amount * quantity).toLocaleString()}
+        </li>
+      ))}
+      {xp > 0 && <li className="text-violet-600 dark:text-violet-400">{(xp * quantity).toLocaleString()} გმ</li>}
       {real && (
         <li className="max-w-xs font-medium text-amber-600 dark:text-amber-400">
           {real}
@@ -137,8 +149,15 @@ export default async function TradesPage({
           },
           { header: 'სტატუსი', cell: statusCell },
           { header: 'რაოდენობა', cell: (t) => t.quantity },
-          { header: 'ფასი', cell: (t) => termsCell(t.terms.costs, t.quantity) },
-          { header: 'ჯილდო', cell: (t) => termsCell(t.terms.rewards, t.quantity, t.terms.real) },
+          {
+            header: 'ფასი',
+            cell: (t) => termsCell(t.terms.costs, t.quantity, t.terms.realCost, t.terms.currencies?.costs),
+          },
+          {
+            header: 'ჯილდო',
+            cell: (t) =>
+              termsCell(t.terms.rewards, t.quantity, t.terms.real, t.terms.currencies?.rewards, t.terms.xp),
+          },
           { header: 'საიდან', cell: (t) => t.client },
           {
             header: 'მანძილი',

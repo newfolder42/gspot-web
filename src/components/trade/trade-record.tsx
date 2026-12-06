@@ -1,12 +1,16 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import CurrencyIcon from '@/components/currency/currency-icon';
 import { GiftIcon } from '@/components/icons';
 import ItemIcon from '@/components/inventory/item-icon';
+import { formatCurrencyAmount, type CurrencyType } from '@/types/currency';
 import { itemQualityColor } from '@/types/item';
 import {
   formatTradeDeadline,
+  TRADE_REAL_COST_HINT,
   TRADE_SHOW_CODE_TEXT,
+  TRADE_XP_UNIT,
   TRADE_STATUS_LABELS,
   type TradeItemAmount,
   type TradeRecordType,
@@ -24,6 +28,69 @@ export function RealReward({ text, quantity }: { text: string; quantity: number 
         {text}
         {quantity > 1 && ` × ${quantity}`}
       </span>
+    </span>
+  );
+}
+
+/** An amount of a currency, laid out like an item line. `held` adds how much the viewer has. */
+export function CurrencyLine({
+  currency,
+  amount,
+  held,
+  reserved = 0,
+  large = false,
+}: {
+  currency: CurrencyType;
+  amount: number;
+  /** the price side says how much the viewer has */
+  held?: number;
+  reserved?: number;
+  large?: boolean;
+}) {
+  return (
+    <span className="flex items-center gap-2">
+      <span
+        className={`shrink-0 rounded flex items-center justify-center bg-black/60 border-2 border-amber-400 ${large ? 'w-11 h-11' : 'w-9 h-9'}`}
+      >
+        <CurrencyIcon iconUrl={currency.iconUrl} name={currency.name} className={large ? 'w-7 h-7' : 'w-5 h-5'} />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-xs font-medium leading-tight break-words text-amber-500 dark:text-amber-300">
+          {currency.name} × {formatCurrencyAmount(amount)}
+        </span>
+        {held !== undefined && (
+          <span className={`block text-[11px] ${held >= amount ? 'text-zinc-400' : 'text-red-400'}`}>
+            გაქვს {formatCurrencyAmount(held)}
+            {reserved > 0 && ` (დაჯავშნილი ${formatCurrencyAmount(reserved)})`}
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}
+
+/** Experience an exchange pays. */
+export function XpLine({ xp, large = false }: { xp: number; large?: boolean }) {
+  return (
+    <span className="flex items-center gap-2">
+      <span
+        className={`shrink-0 rounded flex items-center justify-center bg-black/60 border-2 border-violet-400 text-xs font-bold text-violet-300 ${large ? 'w-11 h-11' : 'w-9 h-9'}`}
+      >
+        {TRADE_XP_UNIT}
+      </span>
+      <span className="min-w-0 text-xs font-medium break-words text-violet-500 dark:text-violet-300">
+        {formatCurrencyAmount(xp)} {TRADE_XP_UNIT}
+      </span>
+    </span>
+  );
+}
+
+/** A real thing the user hands the approver, with the reminder of whom to give it to. */
+export function RealCost({ text, quantity }: { text: string; quantity: number }) {
+  return (
+    <span className="block">
+      <RealReward text={text} quantity={quantity} />
+      <span className="mt-0.5 block pl-[3.25rem] text-[11px] text-zinc-400">{TRADE_REAL_COST_HINT}</span>
     </span>
   );
 }
@@ -103,11 +170,19 @@ export default function TradeRecord({
         <div className="space-y-1.5">
           <p className="text-[11px] uppercase text-zinc-500">{view === 'mine' ? 'აძლევ' : 'აძლევს'}</p>
           <Lines lines={record.costs} quantity={record.quantity} />
+          {record.currencyCosts.map((line) => (
+            <CurrencyLine key={line.currency.alias} currency={line.currency} amount={line.amount * record.quantity} />
+          ))}
+          {record.realCost && <RealCost text={record.realCost} quantity={record.quantity} />}
         </div>
         <div className="space-y-1.5">
           <p className="text-[11px] uppercase text-zinc-500">{view === 'mine' ? 'იღებ' : 'იღებს'}</p>
           <Lines lines={record.rewards} quantity={record.quantity} />
-          {record.realReward && <RealReward text={record.realReward} quantity={record.quantity} />}
+          {record.currencyRewards.map((line) => (
+            <CurrencyLine key={line.currency.alias} currency={line.currency} amount={line.amount * record.quantity} />
+          ))}
+          {record.xpReward > 0 && <XpLine xp={record.xpReward * record.quantity} />}
+          {record.realReward &&<RealReward text={record.realReward} quantity={record.quantity} />}
         </div>
       </div>
 

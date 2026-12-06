@@ -35,7 +35,9 @@ type SerialTable =
   | 'character_locations'
   | 'character_location_periods'
   | 'trade_offers'
-  | 'trade_offer_lines';
+  | 'trade_offer_lines'
+  | 'trade_offer_currency_lines'
+  | 'currencies';
 
 // A row inserted with an explicit id (a dump, a hand-written INSERT) leaves the table's serial
 // behind it, and the next create collides with that row on its primary key. Move the

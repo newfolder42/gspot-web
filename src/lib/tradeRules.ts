@@ -5,7 +5,13 @@
 export const MAX_TRADE_QUANTITY = 100;
 
 /** Why an offer cannot be taken, apart from where the user and the character are. */
-export type OfferBlock = 'unavailable' | 'sold_out' | 'limit_reached' | 'cannot_receive' | 'not_enough_items';
+export type OfferBlock =
+  | 'unavailable'
+  | 'sold_out'
+  | 'limit_reached'
+  | 'cannot_receive'
+  | 'not_enough_items'
+  | 'not_enough_currency';
 
 export type CostState = {
   /** per exchange */
@@ -28,11 +34,31 @@ export type RewardState = {
   lifetimeLimit: number | null;
 };
 
+export type CurrencyCostState = {
+  /** per exchange */
+  amount: number;
+  /** free to spend: the balance, less what the user's waiting requests have set aside */
+  held: number;
+  /** a disabled currency cannot be taken */
+  active: boolean;
+};
+
+export type CurrencyRewardState = {
+  /** a disabled currency cannot be given */
+  active: boolean;
+};
+
 export type OfferState = {
   costs: CostState[];
-  /** item rewards; an offer with a real reward may have none */
+  currencyCosts: CurrencyCostState[];
+  /** item rewards; an offer with another kind of reward may have none */
   rewards: RewardState[];
+  currencyRewards: CurrencyRewardState[];
+  /** experience paid per exchange; 0 for none */
+  xpReward: number;
   hasRealReward: boolean;
+  /** a real thing the user hands the approver */
+  hasRealCost: boolean;
   /** exchanges the character still has to give; null means no end */
   stockRemaining: number | null;
   /** exchanges this user may still take; null means no cap */
@@ -46,11 +72,18 @@ export type OfferEvaluation = {
 };
 
 /** An offer someone put together wrong, or that holds a retired or no longer tradable item. */
-function isUnavailable({ costs, rewards, hasRealReward }: OfferState): boolean {
+function isUnavailable(offer: OfferState): boolean {
+  const { costs, currencyCosts, rewards, currencyRewards } = offer;
+  const hasCost = costs.length > 0 || currencyCosts.length > 0 || offer.hasRealCost;
+  const hasReward =
+    rewards.length > 0 || currencyRewards.length > 0 || offer.xpReward > 0 || offer.hasRealReward;
+
   return (
-    costs.length === 0 ||
-    (rewards.length === 0 && !hasRealReward) ||
+    !hasCost ||
+    !hasReward ||
     costs.some((c) => !c.tradable) ||
+    currencyCosts.some((c) => !c.active) ||
+    currencyRewards.some((c) => !c.active) ||
     rewards.some((r) => !r.active || (!r.stackable && r.quantity !== 1))
   );
 }
@@ -76,6 +109,7 @@ function limits(offer: OfferState): [OfferBlock, number][] {
     ['limit_reached', offer.userRemaining ?? Number.POSITIVE_INFINITY],
     ['cannot_receive', Math.min(...offer.rewards.map(rewardRoom))],
     ['not_enough_items', Math.min(...offer.costs.map((c) => Math.floor(c.held / c.quantity)))],
+    ['not_enough_currency', Math.min(...offer.currencyCosts.map((c) => Math.floor(c.held / c.amount)))],
   ];
 }
 

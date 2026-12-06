@@ -24,3 +24,17 @@ export const waitingUnitsCte = (userParam: string) => `waiting as (
   where t.user_id = ${userParam} and ${isLivePendingSql('t')}
   group by x.side, 2
 )`;
+
+/**
+ * A CTE named `waiting_currency`: per currency, how much one user's live requests set aside.
+ * Only the cost side matters, since a currency reward has no room to run out of.
+ * `userParam` is the placeholder holding the user id.
+ */
+export const waitingCurrencyCte = (userParam: string) => `waiting_currency as (
+  select (x.line->>'currencyId')::int as currency_id,
+         sum((x.line->>'amount')::bigint * t.quantity)::bigint as units
+  from trades t
+  cross join lateral jsonb_array_elements(t.terms->'currencies'->'costs') as x(line)
+  where t.user_id = ${userParam} and ${isLivePendingSql('t')}
+  group by 1
+)`;

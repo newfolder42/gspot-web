@@ -21,6 +21,7 @@ const CARDS = [
     links: [
       { href: '/characters', label: 'პერსონაჟები რუკაზე' },
       { href: '/offers', label: 'შეთავაზებები' },
+      { href: '/currencies', label: 'ვალუტები' },
       { href: '/approvers', label: 'დამდასტურებლები' },
       { href: '/trades', label: 'გაცვლები' },
     ],

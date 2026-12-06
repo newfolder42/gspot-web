@@ -17,7 +17,14 @@ import {
   type LimitPeriod,
   type TradeMode,
 } from '@/lib/labels';
-import { getOfferItemOptions, getOffers, type OfferLineRow, type OfferRow } from '@/lib/offers';
+import {
+  getOfferCurrencyOptions,
+  getOfferItemOptions,
+  getOffers,
+  type OfferCurrencyRow,
+  type OfferLineRow,
+  type OfferRow,
+} from '@/lib/offers';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,6 +47,17 @@ function linesCell(lines: OfferLineRow[], showHolders: boolean) {
       ))}
     </ul>
   );
+}
+
+function currencyLinesCell(lines: OfferCurrencyRow[]) {
+  return lines.map((l) => (
+    <div key={l.currency_id} className="text-xs font-medium text-amber-600 dark:text-amber-400">
+      {l.currency_name} × {l.amount.toLocaleString()}
+      {l.currency_status !== 'active' && (
+        <span className="block text-red-600 dark:text-red-400">შეთავაზება დამალულია: ვალუტა გამორთულია</span>
+      )}
+    </div>
+  ));
 }
 
 function stockUse(o: OfferRow) {
@@ -85,10 +103,11 @@ function datesText(o: OfferRow): string {
 }
 
 export default async function OffersPage() {
-  const [offers, characters, items] = await Promise.all([
+  const [offers, characters, items, currencies] = await Promise.all([
     getOffers(),
     getCharacterOptions(),
     getOfferItemOptions(),
+    getOfferCurrencyOptions(),
   ]);
 
   return (
@@ -108,8 +127,8 @@ export default async function OffersPage() {
                 ))}
               </select>
             </Field>
-            <OfferLineFields side="cost" legend="მომხმარებელი აძლევს" items={items} />
-            <OfferLineFields side="reward" legend="მომხმარებელი იღებს" items={items} />
+            <OfferLineFields side="cost" legend="მომხმარებელი აძლევს" items={items} currencies={currencies} />
+            <OfferLineFields side="reward" legend="მომხმარებელი იღებს" items={items} currencies={currencies} />
             <OfferModeFields />
             <OfferTermFields />
             <Field label="სტატუსი" required>
@@ -122,7 +141,7 @@ export default async function OffersPage() {
               </select>
             </Field>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              ნივთები, რაოდენობები, ტიპი და რეალური ჯილდო შექმნის შემდეგ აღარ იცვლება. შესაცვლელად გამორთე და
+              ნივთები, ვალუტები, გამოცდილება, ტიპი და რეალური ჯილდო/გადასახდელი შექმნის შემდეგ აღარ იცვლება. შესაცვლელად გამორთე და
               შექმენი ახალი.
             </p>
           </ActionForm>
@@ -149,12 +168,31 @@ export default async function OffersPage() {
             ),
           },
           { header: 'სათაური', cell: (o) => o.title ?? '-' },
-          { header: 'აძლევს', cell: (o) => linesCell(o.costs, true) },
+          {
+            header: 'აძლევს',
+            cell: (o) => (
+              <div className="space-y-1">
+                {linesCell(o.costs, true)}
+                {currencyLinesCell(o.currency_costs)}
+                {o.real_cost && (
+                  <div className="max-w-xs text-xs font-medium text-amber-600 dark:text-amber-400">
+                    რეალური: {o.real_cost}
+                  </div>
+                )}
+              </div>
+            ),
+          },
           {
             header: 'იღებს',
             cell: (o) => (
               <div className="space-y-1">
                 {linesCell(o.rewards, false)}
+                {currencyLinesCell(o.currency_rewards)}
+                {o.xp_reward > 0 && (
+                  <div className="text-xs font-medium text-violet-600 dark:text-violet-400">
+                    {o.xp_reward.toLocaleString()} გმ
+                  </div>
+                )}
                 {o.real_reward && (
                   <div className="max-w-xs text-xs font-medium text-amber-600 dark:text-amber-400">
                     რეალური: {o.real_reward}

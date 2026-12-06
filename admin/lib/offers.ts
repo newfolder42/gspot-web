@@ -14,6 +14,13 @@ export type OfferLineRow = {
   holders: number;
 };
 
+export type OfferCurrencyRow = {
+  currency_id: number;
+  currency_name: string;
+  currency_status: string;
+  amount: number;
+};
+
 export type OfferRow = {
   id: number;
   character_name: string;
@@ -25,6 +32,10 @@ export type OfferRow = {
   mode: string;
   /** something handed over outside the app, in words */
   real_reward: string | null;
+  /** something the user hands the approver in person, in words */
+  real_cost: string | null;
+  /** experience paid per exchange */
+  xp_reward: number;
   stock_total: number | null;
   stock_used: number;
   /** exchanges held by requests still waiting; they come out of the stock too */
@@ -37,6 +48,8 @@ export type OfferRow = {
   created_at: Date;
   costs: OfferLineRow[];
   rewards: OfferLineRow[];
+  currency_costs: OfferCurrencyRow[];
+  currency_rewards: OfferCurrencyRow[];
   trade_count: number;
   trader_count: number;
 };
@@ -53,12 +66,22 @@ const linesJson = (side: 'cost' | 'reward') => `coalesce((
   where l.offer_id = o.id and l.side = '${side}'
 ), '[]'::json)`;
 
+const currencyLinesJson = (side: 'cost' | 'reward') => `coalesce((
+  select json_agg(json_build_object(
+           'currency_id', c.id, 'currency_name', c.name, 'currency_status', c.status,
+           'amount', l.amount
+         ) order by l.sort_order, l.id)
+  from trade_offer_currency_lines l
+  join currencies c on c.id = l.currency_id
+  where l.offer_id = o.id and l.side = '${side}'
+), '[]'::json)`;
+
 export async function getOffers(): Promise<OfferRow[]> {
   const res = await query<OfferRow>(
     `select o.id, zc.name as character_name, z.name as zone_name,
             (select count(*)::int from character_locations cl
               where cl.character_id = o.character_id and cl.status = 'active') as place_count,
-            o.title, o.status, o.mode, o.real_reward, o.stock_total, o.stock_used,
+            o.title, o.status, o.mode, o.real_reward, o.real_cost, o.xp_reward, o.stock_total, o.stock_used,
             (select coalesce(sum(p.quantity), 0)::int from trades p
               where p.offer_id = o.id and p.status = 'pending' and p.expires_at > now()) as stock_waiting,
             o.per_user_limit, o.limit_period,
@@ -67,6 +90,8 @@ export async function getOffers(): Promise<OfferRow[]> {
             o.sort_order, o.created_at,
             ${linesJson('cost')} as costs,
             ${linesJson('reward')} as rewards,
+            ${currencyLinesJson('cost')} as currency_costs,
+            ${currencyLinesJson('reward')} as currency_rewards,
             (select count(*)::int from trades t
               where t.offer_id = o.id and t.status = 'completed') as trade_count,
             (select count(distinct t.user_id)::int from trades t
@@ -95,7 +120,18 @@ export async function getOfferItemOptions(): Promise<OfferItemOption[]> {
   return res.rows;
 }
 
+export type OfferCurrencyOption = { id: number; alias: string; name: string };
+
+/** Currencies an offer can be built from. Disabled ones are left out. */
+export async function getOfferCurrencyOptions(): Promise<OfferCurrencyOption[]> {
+  const res = await query<OfferCurrencyOption>(
+    `select id, alias, name from currencies where status = 'active' order by sort_order, id`
+  );
+  return res.rows;
+}
+
 export type TradeTerm = { itemId: number; alias: string; name: string; quantity: number };
+export type TradeCurrencyTerm = { currencyId: number; alias: string; name: string; amount: number };
 
 export type TradeRow = {
   id: number;
@@ -108,7 +144,15 @@ export type TradeRow = {
   zone_name: string | null;
   quantity: number;
   /** the terms as they were, per single exchange */
-  terms: { costs: TradeTerm[]; rewards: TradeTerm[]; real?: string | null };
+  terms: {
+    costs: TradeTerm[];
+    rewards: TradeTerm[];
+    /** absent on a trade made before currencies existed */
+    currencies?: { costs: TradeCurrencyTerm[]; rewards: TradeCurrencyTerm[] };
+    xp?: number;
+    real?: string | null;
+    realCost?: string | null;
+  };
   /** `expired` also for a waiting row past its deadline that the job has not settled yet */
   status: string;
   code: string | null;

@@ -5,22 +5,23 @@ import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ItemDetailsModal } from '@/components/inventory/ItemDetailsModal';
 import { ItemIcon } from '@/components/inventory/ItemIcon';
-import { RealReward, TradeRecord } from '@/components/trade/TradeRecord';
+import { CurrencyLine, RealCost, RealReward, TradeRecord, XpLine } from '@/components/trade/TradeRecord';
 import { JoinButton } from '@/components/zone/JoinButton';
 import { Colors } from '@/constants/colors';
 import { haversineMeters } from '@/lib/guessScore';
 import { useDialogScrollHeight } from '@/lib/layout';
 import { newRequestKey, readTradePosition, tradesApi } from '@/lib/trades';
 import { formatMapDistance, type MapCharacterType } from '@/types/character-map';
+import { formatCurrencyAmount, type CurrencyType } from '@/types/currency';
 import { itemQualityColor, type PostItemType } from '@/types/item';
 import {
   formatTradeDeadline,
   formatTradeLimit,
-  TRADE_AUTO_CONFIRM_TEXT,
-  TRADE_MANUAL_CONFIRM_TEXT,
   TRADE_MANUAL_LABEL,
   TRADE_REFUSAL_LABELS,
   TRADE_SHOW_CODE_TEXT,
+  TRADE_XP_UNIT,
+  tradeConfirmText,
   tradeMembershipMessage,
   type TradeLineType,
   type TradeOfferType,
@@ -40,7 +41,12 @@ type Coords = { latitude: number; longitude: number };
 type Pending = { offerId: number; quantity: number; requestKey: string };
 
 type Notice =
-  | { kind: 'received'; lines: { item: PostItemType; quantity: number }[] }
+  | {
+      kind: 'received';
+      lines: { item: PostItemType; quantity: number }[];
+      currencies: { currency: CurrencyType; amount: number }[];
+      xp: number;
+    }
   | { kind: 'requested'; code: string; expiresAt: string }
   | { kind: 'refused'; reason: TradeRefusal };
 
@@ -151,6 +157,17 @@ function OfferCard({
           {offer.costs.map((line) => (
             <TradeItem key={line.item.alias} line={line} amount={line.quantity * quantity} showHeld onOpen={onOpenItem} />
           ))}
+          {offer.currencyCosts.map((line) => (
+            <CurrencyLine
+              key={line.currency.alias}
+              currency={line.currency}
+              amount={line.amount * quantity}
+              held={line.held}
+              reserved={line.reserved}
+              large
+            />
+          ))}
+          {!!offer.realCost && <RealCost text={offer.realCost} quantity={quantity} />}
         </View>
         <Feather name="arrow-right" size={16} color="#71717a" />
         <View className="flex-1 gap-1.5">
@@ -164,6 +181,10 @@ function OfferCard({
               onOpen={onOpenItem}
             />
           ))}
+          {offer.currencyRewards.map((line) => (
+            <CurrencyLine key={line.currency.alias} currency={line.currency} amount={line.amount * quantity} large />
+          ))}
+          {offer.xpReward > 0 && <XpLine xp={offer.xpReward * quantity} large />}
           {!!offer.realReward && <RealReward text={offer.realReward} quantity={quantity} />}
         </View>
       </View>
@@ -173,7 +194,7 @@ function OfferCard({
 
       {confirming ? (
         <View className="mt-2">
-          <Text className="text-xs text-zinc-200">{manual ? TRADE_MANUAL_CONFIRM_TEXT : TRADE_AUTO_CONFIRM_TEXT}</Text>
+          <Text className="text-xs text-zinc-200">{tradeConfirmText(offer)}</Text>
           <View className="mt-1.5 flex-row justify-end gap-2">
             <Pressable onPress={onCancel} disabled={busy} className="rounded-md px-3 py-2" style={{ opacity: busy ? 0.5 : 1 }}>
               <Text className="text-sm text-zinc-300">გაუქმება</Text>
@@ -281,6 +302,11 @@ export function TradeWindow({
             : {
                 kind: 'received',
                 lines: offer.rewards.map((l) => ({ item: l.item, quantity: l.quantity * pending.quantity })),
+                currencies: offer.currencyRewards.map((l) => ({
+                  currency: l.currency,
+                  amount: l.amount * pending.quantity,
+                })),
+                xp: offer.xpReward * pending.quantity,
               }
       );
       // an error may have left the trade done: keeping the key makes a second try safe
@@ -379,6 +405,16 @@ export function TradeWindow({
                     {quantity > 1 ? ` × ${quantity}` : ''}
                   </Text>
                 ))}
+                {notice.currencies.map(({ currency, amount }) => (
+                  <Text key={currency.alias} className="text-sm mt-0.5 text-amber-300">
+                    {currency.name} × {formatCurrencyAmount(amount)}
+                  </Text>
+                ))}
+                {notice.xp > 0 && (
+                  <Text className="text-sm mt-0.5 text-violet-300">
+                    {formatCurrencyAmount(notice.xp)} {TRADE_XP_UNIT}
+                  </Text>
+                )}
               </View>
             )}
             {notice?.kind === 'requested' && (

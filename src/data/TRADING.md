@@ -56,12 +56,15 @@ The rule lives in `src/lib/characterSchedule.ts`, copied to
 
 A `trade_offers` row is one exchange a character will make; its `trade_offer_lines` say what the
 user hands over (`side = 'cost'`) and receives (`side = 'reward'`), with a quantity per
-exchange. The app moves items only. Curate offers in the admin (`/offers`) or in SQL.
+exchange. Currencies go in `trade_offer_currency_lines`, the same way (see *Currencies* below).
+Curate offers in the admin (`/offers`) or in SQL.
 
 | column | meaning |
 | --- | --- |
 | `mode` | `auto` (default) or `manual` |
 | `real_reward` | words describing something handed over outside the app; `manual` offers only, and then reward lines are optional |
+| `real_cost` | the mirror of it: a real thing the user hands the approver in person (a bottle, say); `manual` offers only. The approver accepting the request is what confirms they received it |
+| `xp_reward` | experience paid per exchange, 0 for none. An offer that pays it must have a per-user limit (a table check), since experience is farmable |
 | `stock_total` | exchanges the character will make in all; null: no end |
 | `stock_used` | exchanges made, kept by the trade itself |
 | `per_user_limit`, `limit_period` | one user's cap per Tbilisi `day`, `week` (from Monday) or `lifetime` |
@@ -111,15 +114,59 @@ transaction**:
    manual one only the row, as `pending` (see *Requests* below).
 
 An emptied bag row stays at `count = 0` (see [`INVENTORY.md`](./INVENTORY.md)). A reward obeys
-the item's `lifetime_limit`; if it cannot all be received, nothing is traded. Trades give no XP.
+the item's `lifetime_limit`; if it cannot all be received, nothing is traded. Experience is the
+one thing that is not paid in the transaction: see *Currencies*.
 
 `trades` keeps a copy of the terms, so an offer edited or deleted later does not rewrite it. It
 also stores where the device said it was and the distance. After commit the web app publishes
-`gspot:trade:completed`, and gspot-services recounts the `items_collected` achievement.
+`gspot:trade:completed`, and gspot-services recounts the `items_collected` achievement and pays
+the experience.
 
 Who may trade: the Android app, and the website in a **phone** browser (judged by the user
 agent). A computer can only look. The position is believed as the device reports it; only
 Android's own mocked-location flag is refused.
+
+## Currencies
+
+A **currency** is a row of `currencies` (`alias`, `name`, optional `icon_url`, `status`,
+`sort_order`); ქულა (`kula`) is the first. Adding another is one row, in the admin
+(`/currencies`) or SQL, and it can then be used in any offer. It is not an item: it is not
+found, has no limits and never sits in the bag grid.
+
+- **Balance:** `user_currencies (user_id, currency_id, amount)`, never below zero. A row spent
+  down to 0 stays, so the bag keeps showing a currency the user once held.
+- **Ledger:** `currency_transactions` records every change with the balance it left, tied to
+  its trade. A trade moves a given currency once (a unique index).
+- **In offers:** `trade_offer_currency_lines` has the same shape as the item lines (`side`,
+  `amount` per exchange). A currency appears once in an offer. A disabled currency hides every
+  offer that uses it, like a retired item.
+- **Moving it:** inside the trade's own transaction, the same one that moves the items. A
+  request waiting for approval sets its price aside the same way as items: the free balance is
+  the balance less what live pending rows hold (`waitingCurrencyCte`), so there is no counter.
+  An accepted request is carried out on its **stored terms**, which now hold the currencies.
+- **Experience:** gspot-services pays `terms.xp × quantity` when it hears
+  `gspot:trade:completed` (`handleXpForTradeCompleted`), so the level-up rules and the level 60
+  cap apply as everywhere else. Looking in the XP log first makes a repeated event pay once. It
+  arrives a moment after the trade, not with it.
+- **Private:** a balance is returned only to its owner: in the bag (`wallet` of
+  `GET /api/v1/inventory` and of the web bag) and as "you have" next to a price in the trade
+  window. It is in no profile, feed, post or leaderboard.
+
+Three shapes the same model covers: items for currency and experience (give Tetri to a
+character), currency for a real thing (`manual`, with `real_reward`), and a real thing for
+currency (`manual`, with `real_cost`).
+
+```sql
+-- a manual offer: 40 ქულა for a voucher, at most one per person, 100 in all
+WITH o AS (
+  INSERT INTO trade_offers (character_id, mode, real_reward, stock_total, per_user_limit, limit_period)
+  SELECT id, 'manual', '10 ლარიანი ვაუჩერი', 100, 1, 'lifetime'
+  FROM zone_quest_characters WHERE slug = 'dressup-character'
+  RETURNING id
+)
+INSERT INTO trade_offer_currency_lines (offer_id, side, currency_id, amount)
+SELECT o.id, 'cost', c.id, 40 FROM o, currencies c WHERE c.alias = 'kula';
+```
 
 ## Requests
 

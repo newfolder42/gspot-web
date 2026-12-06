@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { WalletStrip } from '@/components/currency/WalletStrip';
 import { inventoryApi } from '@/lib/inventory';
 import {
   formatReservedLine,
@@ -140,6 +141,8 @@ export function InventoryBag({ pageSize = INVENTORY_PAGE_SIZE }: Props) {
           className="flex-1 py-2.5 text-sm text-zinc-900 dark:text-zinc-100"
         />
       </View>
+
+      <WalletStrip wallet={data?.wallet ?? []} />
 
       <View className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-2">
         <View
