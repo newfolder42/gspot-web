@@ -173,7 +173,6 @@ export default function ShuffleClient() {
           postId={current.id}
           postImage={current.image}
           postTitle={current.title}
-          layout="split"
           closeLabel="შემდეგი"
           onSubmitted={() => { guessed.current = true; }}
           onClose={() => {
