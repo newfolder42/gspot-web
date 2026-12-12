@@ -21,7 +21,7 @@ export default async function MapPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/auth/signin');
 
-  const characters = await getMapCharacters(user.userId);
+  const characters = await getMapCharacters(user.userId, { includeAway: true });
   const phone = isMobileUserAgent((await headers()).get('user-agent'));
 
   return (

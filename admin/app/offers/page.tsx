@@ -3,7 +3,12 @@ import { createOffer, setOfferStatus, updateOffer } from '@/actions/offers';
 import ActionForm from '@/components/action-form';
 import CreateModal from '@/components/create-modal';
 import ItemIcon from '@/components/item-icon';
-import { OfferLineFields, OfferModeFields, OfferTermFields } from '@/components/offer-fields';
+import {
+  OfferCurrencyFields,
+  OfferLineFields,
+  OfferModeFields,
+  OfferTermFields,
+} from '@/components/offer-fields';
 import StatusToggle from '@/components/status-toggle';
 import { DataGrid, Field, inputClass, PageHeader } from '@/components/ui';
 import { formatDateTime } from '@/lib/dates';
@@ -141,7 +146,7 @@ export default async function OffersPage() {
               </select>
             </Field>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              ნივთები, ვალუტები, გამოცდილება, ტიპი და რეალური ჯილდო/გადასახდელი შექმნის შემდეგ აღარ იცვლება. შესაცვლელად გამორთე და
+              ნივთები, გამოცდილება, ტიპი და რეალური ჯილდო/გადასახდელი შექმნის შემდეგ აღარ იცვლება. შესაცვლელად გამორთე და
               შექმენი ახალი.
             </p>
           </ActionForm>
@@ -251,6 +256,7 @@ export default async function OffersPage() {
               <CreateModal edit label="რედაქტირება" title={`შეთავაზება ${o.id}`}>
                 <ActionForm action={updateOffer}>
                   <input type="hidden" name="offerId" value={o.id} />
+                  <OfferCurrencyFields offer={o} currencies={currencies} />
                   <OfferTermFields offer={o} />
                 </ActionForm>
               </CreateModal>

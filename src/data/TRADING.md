@@ -152,9 +152,11 @@ found, has no limits and never sits in the bag grid.
   `GET /api/v1/inventory` and of the web bag) and as "you have" next to a price in the trade
   window. It is in no profile, feed, post or leaderboard.
 
-Three shapes the same model covers: items for currency and experience (give Tetri to a
-character), currency for a real thing (`manual`, with `real_reward`), and a real thing for
-currency (`manual`, with `real_cost`).
+Currency is earned **only by trading** — selling an item to a character (item cost, currency
+reward) or handing over a real thing such as a plastic bottle (`manual`, `real_cost`, currency
+reward). Quests do not pay it. Shapes the same model covers: items for currency and experience
+(give Tetri to a character), currency for a real thing (`manual`, with `real_reward`), and a real
+thing for currency (`manual`, with `real_cost`).
 
 ```sql
 -- a manual offer: 40 ქულა for a voucher, at most one per person, 100 in all
@@ -204,9 +206,12 @@ as a generic new notification. No email is sent for them.
 
 The map is `/map` on web and the "რუკა" screen in the app, both signed-in only, backed by
 `getMapCharacters` (`src/lib/characterMap.ts`; `GET /api/v1/map/characters` for the app). It
-lists each place that is switched on and within schedule, for characters of **active** zones
-that are **public**, plus private zones the user is an active member of. Both clients ask again
-every minute.
+lists each place that is switched on, for characters of **active** zones that are **public**,
+plus private zones the user is an active member of. Places outside their schedule are shown
+too, dimmed, with when they next open and the week's hours (`?include=all`; a place whose
+dates have run out is left out). Without that parameter the API lists only the places within
+schedule, as app versions up to 0.15.1 expect. Both clients filter by "active now" and by
+character, and ask again every minute. Trading still needs the character to be there.
 
 The trade window (`getTradeWindow`; `GET /api/v1/map/characters/:id/trade`, `POST
 /api/v1/trades`) can be opened from anywhere by anyone who sees the character; it says what

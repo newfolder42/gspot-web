@@ -7,7 +7,7 @@ import {
   TRADE_MODE_LABELS,
   TRADE_MODES,
 } from '@/lib/labels';
-import type { OfferCurrencyOption, OfferItemOption, OfferRow } from '@/lib/offers';
+import type { OfferCurrencyOption, OfferCurrencyRow, OfferItemOption, OfferRow } from '@/lib/offers';
 
 /** One side of an offer: a few rows of item and quantity. Field names match actions/offers.ts. */
 export function OfferLineFields({
@@ -48,32 +48,7 @@ export function OfferLineFields({
           />
         </div>
       ))}
-      {Array.from({ length: OFFER_CURRENCY_SLOTS }, (_, slot) => (
-        <div key={`currency-${slot}`} className="grid grid-cols-[1fr_6rem] gap-2">
-          <select
-            name={`${side}Currency${slot}`}
-            defaultValue=""
-            aria-label={`${legend}: ვალუტა`}
-            className={inputClass}
-          >
-            <option value="">-</option>
-            {currencies.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} ({c.alias})
-              </option>
-            ))}
-          </select>
-          <input
-            name={`${side}CurrencyAmount${slot}`}
-            type="number"
-            min={1}
-            step={1}
-            defaultValue={1}
-            aria-label={`${legend}: ვალუტის რაოდენობა`}
-            className={inputClass}
-          />
-        </div>
-      ))}
+      <CurrencyRows side={side} legend={legend} currencies={currencies} />
       {side === 'cost' && (
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
           სიაში მხოლოდ გასაცვლელად მონიშნული ნივთებია
@@ -81,6 +56,68 @@ export function OfferLineFields({
       )}
     </fieldset>
   );
+}
+
+/** The currency rows of one side, filled with what the offer has now when it is being edited. */
+function CurrencyRows({
+  side,
+  legend,
+  currencies,
+  lines = [],
+}: {
+  side: 'cost' | 'reward';
+  legend: string;
+  currencies: OfferCurrencyOption[];
+  lines?: OfferCurrencyRow[];
+}) {
+  return Array.from({ length: OFFER_CURRENCY_SLOTS }, (_, slot) => {
+    const line = lines[slot];
+    // a switched-off currency is not among the choices, but saving must not silently drop it
+    const missing = line && !currencies.some((c) => c.id === line.currency_id);
+
+    return (
+      <div key={`currency-${slot}`} className="grid grid-cols-[1fr_6rem] gap-2">
+        <select
+          name={`${side}Currency${slot}`}
+          defaultValue={line?.currency_id ?? ''}
+          aria-label={`${legend}: ვალუტა`}
+          className={inputClass}
+        >
+          <option value="">-</option>
+          {missing && <option value={line.currency_id}>{line.currency_name}</option>}
+          {currencies.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name} ({c.alias})
+            </option>
+          ))}
+        </select>
+        <input
+          name={`${side}CurrencyAmount${slot}`}
+          type="number"
+          min={1}
+          step={1}
+          defaultValue={line?.amount ?? 1}
+          aria-label={`${legend}: ვალუტის რაოდენობა`}
+          className={inputClass}
+        />
+      </div>
+    );
+  });
+}
+
+/** An existing offer's price and payout in currency, the parts of the exchange that can be edited. */
+export function OfferCurrencyFields({ offer, currencies }: { offer: OfferRow; currencies: OfferCurrencyOption[] }) {
+  const sides = [
+    { side: 'cost', legend: 'მომხმარებელი აძლევს', lines: offer.currency_costs },
+    { side: 'reward', legend: 'მომხმარებელი იღებს', lines: offer.currency_rewards },
+  ] as const;
+
+  return sides.map(({ side, legend, lines }) => (
+    <fieldset key={side} className="space-y-2 rounded-md border border-zinc-200 dark:border-zinc-700 p-3">
+      <legend className="px-1 text-sm font-medium text-zinc-700 dark:text-zinc-200">{legend}</legend>
+      <CurrencyRows side={side} legend={legend} currencies={currencies} lines={lines} />
+    </fieldset>
+  ));
 }
 
 /** Whether an approver is needed, and the real thing given. Both are fixed once created. */

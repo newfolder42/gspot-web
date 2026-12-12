@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { loadMapCharactersAction } from '@/actions/characterMap';
 import ProfileAvatar from '@/components/common/profileAvatar';
 import { XIcon } from '@/components/icons';
@@ -10,10 +10,18 @@ import { getInitials } from '@/lib/getInitials';
 import { haversineMeters } from '@/lib/gpsPhotoGuessScore';
 import { mapDefaultCenter, mapMaxBounds, mapMaxZoom, mapOverviewZoom } from '@/lib/map';
 import {
+  filterMapCharacters,
   formatMapDistance,
-  formatMapHours,
+  formatMapStatusDetail,
+  formatMapWeek,
+  MAP_ACTIVE_FILTER_LABEL,
+  MAP_AWAY_LABEL,
   MAP_CHARACTERS_REFRESH_MS,
+  MAP_HERE_LABEL,
+  MAP_HOURS_LABEL,
   MAP_IN_RANGE_LABEL,
+  MAP_NO_MATCH_TEXT,
+  mapFilterOptions,
   type MapCharacterType,
 } from '@/types/character-map';
 
@@ -57,9 +65,13 @@ function loadMapboxAssets(onReady: () => void) {
 function characterMarkerElement(character: MapCharacterType, onSelect: () => void): HTMLButtonElement {
   const element = document.createElement('button');
   element.type = 'button';
-  element.className =
-    'w-11 h-11 rounded-full border-2 border-teal-400 bg-zinc-900 shadow-lg overflow-hidden cursor-pointer flex items-center justify-center text-xs font-bold text-white';
-  element.setAttribute('aria-label', `${character.characterName}, ${character.zoneName}`);
+  element.className = `w-11 h-11 rounded-full border-2 bg-zinc-900 shadow-lg overflow-hidden cursor-pointer flex items-center justify-center text-xs font-bold text-white ${
+    character.active ? 'border-teal-400 z-10' : 'border-zinc-400 grayscale brightness-75'
+  }`;
+  element.setAttribute(
+    'aria-label',
+    `${character.characterName}, ${character.zoneName}, ${character.active ? MAP_HERE_LABEL : MAP_AWAY_LABEL}`,
+  );
 
   if (character.avatarUrl) {
     const image = document.createElement('img');
@@ -84,6 +96,23 @@ function insideMapBounds({ latitude, longitude }: Coords): boolean {
   return longitude >= west && longitude <= east && latitude >= south && latitude <= north;
 }
 
+function FilterChip({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={`shrink-0 cursor-pointer flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium ${
+        selected
+          ? 'border-teal-600 bg-teal-600 text-white'
+          : 'border-zinc-200 dark:border-zinc-700 bg-white/90 dark:bg-zinc-900/90 text-zinc-900 dark:text-zinc-100'
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
 export default function CharacterMap({
   initial,
   phone,
@@ -98,6 +127,12 @@ export default function CharacterMap({
   const centredOnUserRef = useRef(false);
   const [ready, setReady] = useState(false);
   const [characters, setCharacters] = useState(initial);
+  const [activeOnly, setActiveOnly] = useState(false);
+  const [characterIds, setCharacterIds] = useState<number[]>([]);
+  const visible = useMemo(
+    () => filterMapCharacters(characters, { activeOnly, characterIds }),
+    [characters, activeOnly, characterIds],
+  );
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [tradingId, setTradingId] = useState<number | null>(null);
   const closeTrade = useCallback(() => setTradingId(null), []);
@@ -142,7 +177,7 @@ export default function CharacterMap({
   useEffect(() => {
     if (!ready || !mapRef.current) return;
 
-    const markers = characters.map((character) =>
+    const markers = visible.map((character) =>
       new window.mapboxgl.Marker({
         element: characterMarkerElement(character, () => setSelectedId(character.locationId)),
       })
@@ -150,7 +185,7 @@ export default function CharacterMap({
         .addTo(mapRef.current),
     );
     return () => markers.forEach((marker) => marker.remove());
-  }, [ready, characters]);
+  }, [ready, visible]);
 
   // Schedules open and close with the clock, so the list is asked for again while the page is
   // in view. A failed answer keeps what is already on the map.
@@ -213,8 +248,22 @@ export default function CharacterMap({
     }
   }, [ready, position, centreOn]);
 
-  // looked up rather than stored, so the card closes by itself when the character leaves
-  const selected = characters.find((c) => c.locationId === selectedId) ?? null;
+  /** Picks or unpicks a character, and brings the picked ones' places into view. */
+  const toggleCharacter = (characterId: number) => {
+    const next = characterIds.includes(characterId)
+      ? characterIds.filter((id) => id !== characterId)
+      : [...characterIds, characterId];
+    setCharacterIds(next);
+
+    const shown = filterMapCharacters(characters, { activeOnly, characterIds: next });
+    if (next.length === 0 || shown.length === 0 || !mapRef.current) return;
+    const bounds = new window.mapboxgl.LngLatBounds();
+    shown.forEach((c) => bounds.extend([c.longitude, c.latitude]));
+    mapRef.current.fitBounds(bounds, { padding: 80, maxZoom: NEARBY_ZOOM });
+  };
+
+  // looked up rather than stored, so the card closes by itself when the place is filtered out
+  const selected = visible.find((c) => c.locationId === selectedId) ?? null;
   const distance = selected && position ? haversineMeters(position, selected) : null;
 
   return (
@@ -229,9 +278,31 @@ export default function CharacterMap({
 
       {ready && (
         <div className="absolute top-3 left-3 right-14 flex flex-col items-start gap-2 pointer-events-none">
-          {characters.length === 0 && (
+          {characters.length > 0 && (
+            <div className="pointer-events-auto flex max-w-full gap-1.5 overflow-x-auto pb-1">
+              <FilterChip selected={activeOnly} onClick={() => setActiveOnly(!activeOnly)}>
+                {MAP_ACTIVE_FILTER_LABEL}
+              </FilterChip>
+              {mapFilterOptions(characters).map((c) => (
+                <FilterChip
+                  key={c.characterId}
+                  selected={characterIds.includes(c.characterId)}
+                  onClick={() => toggleCharacter(c.characterId)}
+                >
+                  <ProfileAvatar
+                    name={c.characterName}
+                    photoUrl={c.avatarUrl}
+                    className="shrink-0 w-5 h-5 rounded-full"
+                    initialsClassName="text-[8px] font-bold"
+                  />
+                  {c.characterName}
+                </FilterChip>
+              ))}
+            </div>
+          )}
+          {visible.length === 0 && (
             <p className="rounded-md bg-white/90 dark:bg-zinc-900/90 px-3 py-2 text-xs text-zinc-700 dark:text-zinc-200">
-              ამჟამად რუკაზე პერსონაჟი არ ჩანს
+              {characters.length === 0 ? 'ამჟამად რუკაზე პერსონაჟი არ ჩანს' : MAP_NO_MATCH_TEXT}
             </p>
           )}
           {locationBlocked && (
@@ -281,9 +352,31 @@ export default function CharacterMap({
             </button>
           </div>
 
-          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-            <dt className="text-zinc-500 dark:text-zinc-400">დღეს</dt>
-            <dd className="text-zinc-900 dark:text-zinc-100">{formatMapHours(selected.hours)}</dd>
+          <p className="mt-3 text-sm text-zinc-900 dark:text-zinc-100">
+            <span
+              className={`font-semibold ${selected.active ? 'text-teal-600 dark:text-teal-400' : 'text-red-600 dark:text-red-400'}`}
+            >
+              {selected.active ? MAP_HERE_LABEL : MAP_AWAY_LABEL}
+            </span>
+            {' · '}
+            {formatMapStatusDetail(selected)}
+          </p>
+
+          {selected.week && (
+            <details key={selected.locationId} className="mt-1 text-sm">
+              <summary className="cursor-pointer text-zinc-500 dark:text-zinc-400">{MAP_HOURS_LABEL}</summary>
+              <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+                {formatMapWeek(selected.week).map(({ day, hours }) => (
+                  <Fragment key={day}>
+                    <dt className="text-zinc-500 dark:text-zinc-400">{day}</dt>
+                    <dd className="text-zinc-900 dark:text-zinc-100">{hours}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+            </details>
+          )}
+
+          <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
             {distance !== null && (
               <>
                 <dt className="text-zinc-500 dark:text-zinc-400">მანძილი</dt>

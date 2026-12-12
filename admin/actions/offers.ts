@@ -1,5 +1,6 @@
 'use server';
 
+import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import {
   dbFailure,
@@ -24,8 +25,9 @@ import {
 import type { ActionState } from '@/types/action';
 
 // Trade offers. What an offer asks and gives, and whether it needs approval, cannot be edited
-// afterwards: switch it off and make a new one, so that the people who traded under it traded
-// under what is on record. Its stock, limit, dates and name can change.
+// afterwards: switch it off and make a new one. The exception is its currency, asked and paid: every
+// trade stores its own terms, so changing it leaves past trades and waiting requests as they were.
+// Its stock, limit, dates and name can change too.
 //
 // An edit of the stock does not take the offer's row lock first, so a request filed in the same
 // instant can slip under it; the remaining stock then simply reads as zero.
@@ -288,37 +290,110 @@ const updateSchema = z
   .object({ ...termsShape, offerId: requiredInt(GENERIC_ERROR) })
   .superRefine(checkTerms);
 
-/** Changes an offer's name, stock, limit, dates and order. What it exchanges stays. */
+/** An edit that would leave the offer broken; thrown so that the whole edit is undone. */
+class Refused extends Error {}
+
+/**
+ * Puts the offer's currency, both sides, as the form has it. An unchanged side is not checked, so a
+ * currency switched off on it does not block editing the other.
+ */
+async function writeCurrencies(
+  client: PoolClient,
+  offerId: number,
+  costs: CurrencyLine[],
+  rewards: CurrencyLine[]
+) {
+  const current = await client.query<{ side: string; currency_id: number; amount: number }>(
+    `select side, currency_id, amount from trade_offer_currency_lines
+     where offer_id = $1 order by sort_order, id`,
+    [offerId]
+  );
+  const changed = (side: CurrencyLine['side'], lines: CurrencyLine[]) => {
+    const before = current.rows.filter((l) => l.side === side);
+    return (
+      before.length !== lines.length ||
+      before.some((l, i) => l.currency_id !== lines[i].currencyId || l.amount !== lines[i].amount)
+    );
+  };
+  const costsChanged = changed('cost', costs);
+  const rewardsChanged = changed('reward', rewards);
+  if (!costsChanged && !rewardsChanged) return;
+
+  const lines = [...costs, ...rewards];
+  if (new Set(lines.map((l) => l.currencyId)).size !== lines.length) {
+    throw new Refused('ერთი ვალუტა შეთავაზებაში მხოლოდ ერთხელ შეიძლება');
+  }
+  const problem = await checkCurrencyLines([...(costsChanged ? costs : []), ...(rewardsChanged ? rewards : [])]);
+  if (problem) throw new Refused(problem);
+
+  // an offer still has to ask for something and give something
+  const other = await client.query<{ has_cost: boolean; has_reward: boolean }>(
+    `select o.real_cost is not null or exists (
+              select 1 from trade_offer_lines l where l.offer_id = o.id and l.side = 'cost'
+            ) as has_cost,
+            o.xp_reward > 0 or o.real_reward is not null or exists (
+              select 1 from trade_offer_lines l where l.offer_id = o.id and l.side = 'reward'
+            ) as has_reward
+     from trade_offers o where o.id = $1`,
+    [offerId]
+  );
+  if (costs.length === 0 && !other.rows[0].has_cost) throw new Refused('მიუთითე, რას აძლევს მომხმარებელი');
+  if (rewards.length === 0 && !other.rows[0].has_reward) throw new Refused('მიუთითე, რას იღებს მომხმარებელი');
+
+  await client.query(`delete from trade_offer_currency_lines where offer_id = $1`, [offerId]);
+  for (const [index, line] of lines.entries()) {
+    await client.query(
+      `insert into trade_offer_currency_lines (offer_id, side, currency_id, amount, sort_order)
+       values ($1, $2, $3, $4, $5)`,
+      [offerId, line.side, line.currencyId, line.amount, index]
+    );
+  }
+}
+
+/** Changes an offer's name, stock, limit, dates, order and currency. The rest stays. */
 export async function updateOffer(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const parsed = updateSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return fail(firstError(parsed.error));
   const offer = parsed.data;
 
+  const currencyCosts = formCurrencyLines(formData, 'cost');
+  if (typeof currencyCosts === 'string') return fail(currencyCosts);
+  const currencyRewards = formCurrencyLines(formData, 'reward');
+  if (typeof currencyRewards === 'string') return fail(currencyRewards);
+
   try {
-    // The condition is part of the write, so a trade landing meanwhile cannot slip under it.
-    const res = await query(
-      `update trade_offers o
-       set title = $2, stock_total = $3, per_user_limit = $4, limit_period = $5,
-           starts_on = $6, ends_on = $7, sort_order = $8
-       where id = $1 and ($3::int is null or $3::int >= o.stock_used + (
-         select coalesce(sum(p.quantity), 0) from trades p
-         where p.offer_id = o.id and p.status = 'pending' and p.expires_at > now()
-       ))`,
-      [
-        offer.offerId,
-        offer.title,
-        offer.stockTotal ?? null,
-        offer.perUserLimit ?? null,
-        offer.limitPeriod ?? null,
-        offer.startsOn ?? null,
-        offer.endsOn ?? null,
-        offer.sortOrder,
-      ]
+    await withSequenceRepair(['trade_offer_currency_lines'], () =>
+      withTransaction(async (client) => {
+        // The condition is part of the write, so a trade landing meanwhile cannot slip under it.
+        // The write also holds the offer's row, so no trade reads the currency half changed.
+        const res = await client.query(
+          `update trade_offers o
+           set title = $2, stock_total = $3, per_user_limit = $4, limit_period = $5,
+               starts_on = $6, ends_on = $7, sort_order = $8
+           where id = $1 and ($3::int is null or $3::int >= o.stock_used + (
+             select coalesce(sum(p.quantity), 0) from trades p
+             where p.offer_id = o.id and p.status = 'pending' and p.expires_at > now()
+           ))`,
+          [
+            offer.offerId,
+            offer.title,
+            offer.stockTotal ?? null,
+            offer.perUserLimit ?? null,
+            offer.limitPeriod ?? null,
+            offer.startsOn ?? null,
+            offer.endsOn ?? null,
+            offer.sortOrder,
+          ]
+        );
+        if (res.rowCount === 0) {
+          throw new Refused('მარაგი ვერ იქნება გაცვლილისა და დაჯავშნილის ჯამზე ნაკლები');
+        }
+
+        await writeCurrencies(client, offer.offerId, currencyCosts, currencyRewards);
+      })
     );
-    if (res.rowCount === 0) {
-      return fail('მარაგი ვერ იქნება გაცვლილისა და დაჯავშნილის ჯამზე ნაკლები');
-    }
   } catch (err) {
+    if (err instanceof Refused) return fail(err.message);
     // the table's own check: an offer that pays experience keeps its limit
     if ((err as { constraint?: string }).constraint === 'trade_offers_xp_reward_check') {
       return fail('გამოცდილების მქონე შეთავაზებას ლიმიტი სჭირდება');

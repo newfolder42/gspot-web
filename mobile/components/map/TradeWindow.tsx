@@ -275,7 +275,9 @@ export function TradeWindow({
   const obstacle: TradeRefusal | null =
     membership && membership.status !== 'active'
       ? 'not_member'
-      : distance === null
+      : !character.active
+        ? 'character_away'
+        : distance === null
         ? 'no_location'
         : distance > character.rangeMeters
           ? 'out_of_range'

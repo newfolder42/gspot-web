@@ -177,7 +177,7 @@ export const TRADE_REFUSAL_LABELS: Record<TradeRefusal, string> = {
   cannot_receive: 'ამ ნივთს ვეღარ მიიღებ',
   not_enough_items: 'საკმარისი ნივთები არ გაქვს',
   not_enough_currency: 'ბალანსი არასაკმარისია',
-  character_away: 'პერსონაჟი აქ აღარ არის',
+  character_away: 'პერსონაჟი ახლა აქ არ არის',
   out_of_range: 'გასაცვლელად პერსონაჟს მიუახლოვდი',
   mocked_location: 'აღმოჩენილია ყალბი ლოკაცია. გამორთე ლოკაციის სიმულაცია',
   no_location: 'ლოკაცია ვერ დადგინდა',

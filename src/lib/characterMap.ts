@@ -2,18 +2,28 @@
 // takes an explicit userId, which decides what private zones are visible.
 import { query } from '@/lib/db';
 import { logerror } from '@/lib/logger';
-import { schedulePresence, tbilisiMoment, type SchedulePeriod } from '@/lib/characterSchedule';
+import {
+  nextOpening,
+  schedulePresence,
+  scheduleWeek,
+  tbilisiMoment,
+  type SchedulePeriod,
+} from '@/lib/characterSchedule';
 import type { MapCharacterType } from '@/types/character-map';
 
 /**
  * The characters this user can find on the map now: every active location whose schedule
- * covers the current Tbilisi time, for characters of active zones that are public or that the
+ * covers the current Tbilisi time (with `includeAway`, also those that open again later),
+ * for characters of active zones that are public or that the
  * user is an active member of. Locations are curated by hand (tens of rows), so the whole set
  * is read and the schedule applied here.
  *
  * null means the lookup failed, which a caller must not show as "nobody is there".
  */
-export async function getMapCharacters(userId: number): Promise<MapCharacterType[] | null> {
+export async function getMapCharacters(
+  userId: number,
+  { includeAway = false }: { includeAway?: boolean } = {}
+): Promise<MapCharacterType[] | null> {
   try {
     const res = await query(
       `select l.id as location_id, l.latitude, l.longitude, l.range_m,
@@ -45,8 +55,15 @@ export async function getMapCharacters(userId: number): Promise<MapCharacterType
 
     const now = tbilisiMoment();
     return res.rows.flatMap((r: any): MapCharacterType[] => {
-      const presence = schedulePresence(r.periods as SchedulePeriod[], now);
-      if (!presence.present) return [];
+      const periods = r.periods as SchedulePeriod[];
+      const presence = schedulePresence(periods, now);
+      let opens = null;
+      if (!presence.present) {
+        if (!includeAway) return [];
+        opens = nextOpening(periods, now);
+        // its dates have run out, so there is nothing to show
+        if (!opens) return [];
+      }
 
       return [
         {
@@ -61,7 +78,10 @@ export async function getMapCharacters(userId: number): Promise<MapCharacterType
           latitude: Number(r.latitude),
           longitude: Number(r.longitude),
           rangeMeters: Number(r.range_m),
-          hours: presence.hours,
+          hours: presence.present ? presence.hours : null,
+          active: presence.present,
+          opens,
+          week: scheduleWeek(periods, now),
         },
       ];
     });

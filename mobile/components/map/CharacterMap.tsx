@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import MapboxGL from '@rnmapbox/maps';
 import * as Location from 'expo-location';
@@ -14,10 +14,18 @@ import { haversineMeters } from '@/lib/guessScore';
 import { useLayout } from '@/lib/layout';
 import { mapDefaultCenter, mapMaxBounds, mapMaxZoom, mapOverviewZoom } from '@/lib/map';
 import {
+  filterMapCharacters,
   formatMapDistance,
-  formatMapHours,
+  formatMapStatusDetail,
+  formatMapWeek,
+  MAP_ACTIVE_FILTER_LABEL,
+  MAP_AWAY_LABEL,
   MAP_CHARACTERS_REFRESH_MS,
+  MAP_HERE_LABEL,
+  MAP_HOURS_LABEL,
   MAP_IN_RANGE_LABEL,
+  MAP_NO_MATCH_TEXT,
+  mapFilterOptions,
   type MapCharacterType,
 } from '@/types/character-map';
 
@@ -45,6 +53,23 @@ function Notice({ text }: { text: string }) {
   );
 }
 
+function FilterChip({ selected, onPress, children }: { selected: boolean; onPress: () => void; children: ReactNode }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityState={{ selected }}
+      className={`flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ${
+        selected ? 'border-teal-600 bg-teal-600' : 'border-zinc-200 dark:border-zinc-700 bg-white/90 dark:bg-zinc-900/90'
+      }`}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
+const chipText = (selected: boolean) =>
+  `text-xs font-medium ${selected ? 'text-white' : 'text-zinc-900 dark:text-zinc-100'}`;
+
 function CharacterCard({
   character,
   distance,
@@ -59,6 +84,7 @@ function CharacterCard({
   const router = useRouter();
   const theme = useTheme();
   const inRange = distance !== null && distance <= character.rangeMeters;
+  const [hoursOpen, setHoursOpen] = useState(false);
 
   return (
     <View className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
@@ -79,9 +105,35 @@ function CharacterCard({
       </View>
 
       <Text className="text-sm text-zinc-900 dark:text-zinc-100 mt-3">
-        <Text className="text-zinc-500 dark:text-zinc-400">დღეს: </Text>
-        {formatMapHours(character.hours)}
+        <Text className={`font-semibold ${character.active ? 'text-brand' : 'text-red-600 dark:text-red-400'}`}>
+          {character.active ? MAP_HERE_LABEL : MAP_AWAY_LABEL}
+        </Text>
+        {` · ${formatMapStatusDetail(character)}`}
       </Text>
+      {character.week && (
+        <View className="mt-1">
+          <Pressable
+            onPress={() => setHoursOpen(!hoursOpen)}
+            hitSlop={6}
+            accessibilityState={{ expanded: hoursOpen }}
+            className="flex-row items-center gap-1 self-start"
+          >
+            <Text className="text-sm text-zinc-500 dark:text-zinc-400">{MAP_HOURS_LABEL}</Text>
+            <Feather name={hoursOpen ? 'chevron-up' : 'chevron-down'} size={14} color={theme.icon} />
+          </Pressable>
+          {hoursOpen && (
+            // scrolls, so a sideways phone keeps the buttons below on screen
+            <ScrollView style={{ maxHeight: 120 }} className="mt-1">
+              {formatMapWeek(character.week).map(({ day, hours }) => (
+                <View key={day} className="flex-row gap-3">
+                  <Text className="w-24 text-sm text-zinc-500 dark:text-zinc-400">{day}</Text>
+                  <Text className="flex-1 text-sm text-zinc-900 dark:text-zinc-100">{hours}</Text>
+                </View>
+              ))}
+            </ScrollView>
+          )}
+        </View>
+      )}
       {distance !== null && (
         <Text className="text-sm text-zinc-900 dark:text-zinc-100 mt-1">
           <Text className="text-zinc-500 dark:text-zinc-400">მანძილი: </Text>
@@ -137,6 +189,9 @@ export function CharacterMap() {
     refetchOnMount: 'always',
   });
   const characters = data ?? [];
+  const [activeOnly, setActiveOnly] = useState(false);
+  const [characterIds, setCharacterIds] = useState<number[]>([]);
+  const visible = filterMapCharacters(characters, { activeOnly, characterIds });
 
   useEffect(() => {
     let cancelled = false;
@@ -167,8 +222,26 @@ export function CharacterMap() {
     centreOn(position);
   }, [mapLoaded, position]);
 
-  // Looked up rather than stored, so the card closes by itself when the character leaves.
-  const selected = characters.find((c) => c.locationId === selectedId) ?? null;
+  /** Picks or unpicks a character, and brings the picked ones' places into view. */
+  const toggleCharacter = (characterId: number) => {
+    const next = characterIds.includes(characterId)
+      ? characterIds.filter((id) => id !== characterId)
+      : [...characterIds, characterId];
+    setCharacterIds(next);
+
+    const shown = filterMapCharacters(characters, { activeOnly, characterIds: next });
+    if (next.length === 0 || shown.length === 0) return;
+    const longitudes = shown.map((c) => c.longitude);
+    const latitudes = shown.map((c) => c.latitude);
+    const ne = [Math.max(...longitudes), Math.max(...latitudes)];
+    const sw = [Math.min(...longitudes), Math.min(...latitudes)];
+    // a single point has no box to fit
+    if (ne[0] === sw[0] && ne[1] === sw[1]) centreOn({ longitude: ne[0], latitude: ne[1] });
+    else cameraRef.current?.fitBounds(ne, sw, 80, 800);
+  };
+
+  // Looked up rather than stored, so the card closes by itself when the place is filtered out.
+  const selected = visible.find((c) => c.locationId === selectedId) ?? null;
   const distance = selected && position ? haversineMeters(position, selected) : null;
 
   return (
@@ -199,7 +272,8 @@ export function CharacterMap() {
           />
         )}
 
-        {characters.map((character) => (
+        {/* closed ones first, so those there now are drawn on top */}
+        {[...visible].sort((a, b) => Number(a.active) - Number(b.active)).map((character) => (
           // Both overlap flags matter: a character within reach sits right under the user's
           // own dot, and would otherwise be hidden exactly then.
           <MapboxGL.MarkerView
@@ -210,14 +284,15 @@ export function CharacterMap() {
           >
             <Pressable
               onPress={() => setSelectedId(character.locationId)}
-              accessibilityLabel={`${character.characterName}, ${character.zoneName}`}
+              accessibilityLabel={`${character.characterName}, ${character.zoneName}, ${character.active ? MAP_HERE_LABEL : MAP_AWAY_LABEL}`}
               className="items-center justify-center overflow-hidden bg-zinc-900"
               style={{
                 width: MARKER_SIZE,
                 height: MARKER_SIZE,
                 borderRadius: MARKER_SIZE / 2,
                 borderWidth: MARKER_BORDER,
-                borderColor: '#2dd4bf',
+                borderColor: character.active ? '#2dd4bf' : '#a1a1aa',
+                opacity: character.active ? 1 : 0.55,
               }}
             >
               <ProfileAvatar
@@ -233,6 +308,27 @@ export function CharacterMap() {
       </MapboxGL.MapView>
 
       <View className="absolute top-3 left-3 right-3 items-start gap-2" pointerEvents="box-none">
+        {characters.length > 0 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            className="self-stretch flex-grow-0"
+            contentContainerStyle={{ gap: 6 }}
+          >
+            <FilterChip selected={activeOnly} onPress={() => setActiveOnly(!activeOnly)}>
+              <Text className={chipText(activeOnly)}>{MAP_ACTIVE_FILTER_LABEL}</Text>
+            </FilterChip>
+            {mapFilterOptions(characters).map((c) => {
+              const picked = characterIds.includes(c.characterId);
+              return (
+                <FilterChip key={c.characterId} selected={picked} onPress={() => toggleCharacter(c.characterId)}>
+                  <ProfileAvatar name={c.characterName} photoUrl={c.avatarUrl} size={20} shape="full" />
+                  <Text className={chipText(picked)}>{c.characterName}</Text>
+                </FilterChip>
+              );
+            })}
+          </ScrollView>
+        )}
         {isLoading && (
           <View className="rounded-md bg-white/90 dark:bg-zinc-900/90 px-3 py-2">
             <ActivityIndicator color={Colors.brand} />
@@ -244,7 +340,9 @@ export function CharacterMap() {
             <Text className="text-xs font-semibold text-brand mt-1">ხელახლა ცდა</Text>
           </Pressable>
         )}
-        {data && data.length === 0 && <Notice text="ამჟამად რუკაზე პერსონაჟი არ ჩანს" />}
+        {data && visible.length === 0 && (
+          <Notice text={data.length === 0 ? 'ამჟამად რუკაზე პერსონაჟი არ ჩანს' : MAP_NO_MATCH_TEXT} />
+        )}
         {permission === 'denied' && (
           <Notice text="ლოკაციაზე წვდომა გამორთულია, ამიტომ შენი პოზიცია და მანძილი არ ჩანს" />
         )}
@@ -266,6 +364,7 @@ export function CharacterMap() {
           style={{ bottom: insets.bottom + 12, ...(isLandscape ? { width: 360 } : { right: 12 }) }}
         >
           <CharacterCard
+            key={selected.locationId}
             character={selected}
             distance={distance}
             onTrade={() => setTradingId(selected.locationId)}

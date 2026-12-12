@@ -1,5 +1,6 @@
 // Whether a character is at a location right now. Pure, with no imports: the schedule rows go
-// in, today's window comes out. Mirrored in admin/lib/character-schedule.ts — change both.
+// in, today's window comes out. Everything up to `schedulePresence` is mirrored in
+// admin/lib/character-schedule.ts — change both.
 
 /** One row of `character_location_periods`. A null field does not narrow the period. */
 export type SchedulePeriod = {
@@ -117,4 +118,62 @@ export function schedulePresence(
     present: true,
     hours: fromTime !== null && toTime !== null ? { from: fromTime, to: toTime } : null,
   };
+}
+
+function addDays(date: string, days: number): string {
+  const day = asUtc(date);
+  day.setUTCDate(day.getUTCDate() + days);
+  return day.toISOString().slice(0, 10);
+}
+
+/** When a window next opens; a null time is an all-day one. */
+export type ScheduleOpening = { date: string; time: string | null };
+
+/**
+ * The first opening still ahead of a moment the schedule does not cover. null means the
+ * location is never open again.
+ */
+export function nextOpening(
+  periods: SchedulePeriod[],
+  moment: TbilisiMoment = tbilisiMoment()
+): ScheduleOpening | null {
+  let best: ScheduleOpening | null = null;
+  let bestKey = '';
+  for (const period of periods) {
+    const start = period.startsOn !== null && period.startsOn > moment.date ? period.startsOn : moment.date;
+    // eight days: every weekday once, plus today's again when today's window has passed
+    for (let i = 0; i < 8; i++) {
+      const date = addDays(start, i);
+      if (!coversDay(period, date)) continue;
+      if (date === moment.date && period.fromTime !== null && period.fromTime <= moment.time) continue;
+
+      const key = `${date} ${period.fromTime ?? '00:00'}`;
+      if (best === null || key < bestKey) {
+        best = { date, time: period.fromTime };
+        bestKey = key;
+      }
+      break;
+    }
+  }
+  return best;
+}
+
+/** One day of the coming week: all day, or its windows (none when not there that day). */
+export type ScheduleDay = { date: string; hours: 'all' | { from: string; to: string }[] };
+
+/** Seven days from the moment's date. null when there are no periods, so it is always there. */
+export function scheduleWeek(
+  periods: SchedulePeriod[],
+  moment: TbilisiMoment = tbilisiMoment()
+): ScheduleDay[] | null {
+  if (periods.length === 0) return null;
+
+  return Array.from({ length: 7 }, (_, i): ScheduleDay => {
+    const date = addDays(moment.date, i);
+    const covering = periods.filter((p) => coversDay(p, date));
+    if (covering.some((p) => p.fromTime === null || p.toTime === null)) return { date, hours: 'all' };
+
+    const windows = new Map(covering.map((p) => [`${p.fromTime}-${p.toTime}`, { from: p.fromTime!, to: p.toTime! }]));
+    return { date, hours: [...windows.keys()].sort().map((key) => windows.get(key)!) };
+  });
 }
