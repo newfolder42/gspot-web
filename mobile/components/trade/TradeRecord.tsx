@@ -42,7 +42,7 @@ export function RealReward({ text, quantity }: { text: string; quantity: number 
 const CURRENCY_COLOR = '#fbbf24';
 const XP_COLOR = '#a78bfa';
 
-/** An amount of a currency, laid out like an item line. `held` adds how much the viewer has. */
+/** An amount of a currency, laid out like an item line. `held` adds the balance to the icon. */
 export function CurrencyLine({
   currency,
   amount,
@@ -52,7 +52,7 @@ export function CurrencyLine({
 }: {
   currency: CurrencyType;
   amount: number;
-  /** the price side says how much the viewer has */
+  /** the price side shows how much the viewer has */
   held?: number;
   reserved?: number;
   large?: boolean;
@@ -64,18 +64,23 @@ export function CurrencyLine({
         style={{ borderWidth: 2, borderColor: CURRENCY_COLOR, backgroundColor: SLOT_BG }}
       >
         <CurrencyIcon iconUrl={currency.iconUrl} size={large ? 28 : 20} />
-      </View>
-      <View className="flex-1">
-        <Text className="text-xs font-medium" style={{ color: CURRENCY_COLOR }}>
-          {currency.name} × {formatCurrencyAmount(amount)}
-        </Text>
-        {held !== undefined && (
-          <Text className={`text-[11px] ${held >= amount ? 'text-zinc-400' : 'text-red-400'}`}>
-            გაქვს {formatCurrencyAmount(held)}
-            {reserved > 0 ? ` (დაჯავშნილი ${formatCurrencyAmount(reserved)})` : ''}
+        {held !== undefined && reserved > 0 && (
+          <View className="absolute bottom-0 left-0">
+            <Feather name="lock" size={11} color="#fcd34d" />
+          </View>
+        )}
+        {held !== undefined && held + reserved > 0 && (
+          <Text
+            className="absolute bottom-0 right-0.5 text-[11px] font-semibold text-white"
+            style={{ textShadowColor: 'rgba(0,0,0,0.9)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 }}
+          >
+            {formatCurrencyAmount(held + reserved)}
           </Text>
         )}
       </View>
+      <Text className="flex-1 text-xs font-medium" style={{ color: CURRENCY_COLOR }}>
+        {currency.name} × {formatCurrencyAmount(amount)}
+      </Text>
     </View>
   );
 }
@@ -185,17 +190,16 @@ export function TradeRecord({
         </View>
       )}
 
-      <View className="mt-2 flex-row gap-3">
+      <View className="mt-2 flex-row items-center gap-2">
         <View className="flex-1 gap-1.5">
-          <Text className="text-[11px] uppercase text-zinc-500">{view === 'mine' ? 'აძლევ' : 'აძლევს'}</Text>
           <Lines lines={record.costs} quantity={record.quantity} textClass={textClass} />
           {record.currencyCosts.map((line) => (
             <CurrencyLine key={line.currency.alias} currency={line.currency} amount={line.amount * record.quantity} />
           ))}
           {!!record.realCost && <RealCost text={record.realCost} quantity={record.quantity} />}
         </View>
+        <Feather name="arrow-right" size={16} color="#71717a" />
         <View className="flex-1 gap-1.5">
-          <Text className="text-[11px] uppercase text-zinc-500">{view === 'mine' ? 'იღებ' : 'იღებს'}</Text>
           <Lines lines={record.rewards} quantity={record.quantity} textClass={textClass} />
           {record.currencyRewards.map((line) => (
             <CurrencyLine key={line.currency.alias} currency={line.currency} amount={line.amount * record.quantity} />

@@ -185,7 +185,7 @@ export const TRADE_REFUSAL_LABELS: Record<TradeRefusal, string> = {
   cannot_receive: 'ამ ნივთს ვეღარ მიიღებ',
   not_enough_items: 'საკმარისი ნივთები არ გაქვს',
   not_enough_currency: 'ბალანსი არასაკმარისია',
-  character_away: 'პერსონაჟი ახლა აქ არ არის',
+  character_away: 'პერსონაჟი არ იმყოფება ადგილზე',
   out_of_range: 'გასაცვლელად პერსონაჟს მიუახლოვდი',
   mocked_location: 'აღმოჩენილია ყალბი ლოკაცია. გამორთე ლოკაციის სიმულაცია',
   no_location: 'ლოკაცია ვერ დადგინდა',
@@ -222,11 +222,6 @@ export const TRADE_LIMIT_PERIOD_LABELS: Record<TradeLimitPeriod, string> = {
 };
 
 export const TRADE_MANUAL_LABEL = 'საჭიროებს დადასტურებას';
-export const TRADE_MANUAL_CONFIRM_TEXT = `ნივთები ${TRADE_REQUEST_HOURS} საათით დაიჯავშნება და მხოლოდ დადასტურების შემდეგ ჩამოგეჭრება.`;
-export const TRADE_AUTO_CONFIRM_TEXT = 'ნამდვილად გაცვლი? ნივთები უკან აღარ დაბრუნდება.';
-/** Said instead of the two above when the offer is paid for in a currency. */
-export const TRADE_MANUAL_CONFIRM_CURRENCY_TEXT = `გადასახდელი ${TRADE_REQUEST_HOURS} საათით დაიჯავშნება და მხოლოდ დადასტურების შემდეგ ჩამოგეჭრება.`;
-export const TRADE_AUTO_CONFIRM_CURRENCY_TEXT = 'ნამდვილად გაცვლი? გადახდილი უკან აღარ დაბრუნდება.';
 /** Under a real thing the user hands over, in the price column. */
 export const TRADE_REAL_COST_HINT = 'გადაეცი დამდასტურებელს';
 /** Experience, as the XP bar writes it. */
@@ -234,15 +229,6 @@ export const TRADE_XP_UNIT = 'გმ';
 export const TRADE_SHOW_CODE_TEXT = 'აჩვენე ეს კოდი დამდასტურებელს';
 
 /** What a viewer who is not an active member is told, as far as joining can help them. */
-/** The confirmation text for an offer: the currency wording when a currency is part of the price. */
-export function tradeConfirmText(offer: Pick<TradeOfferType, 'mode' | 'currencyCosts'>): string {
-  const withCurrency = offer.currencyCosts.length > 0;
-  if (offer.mode === 'manual') {
-    return withCurrency ? TRADE_MANUAL_CONFIRM_CURRENCY_TEXT : TRADE_MANUAL_CONFIRM_TEXT;
-  }
-  return withCurrency ? TRADE_AUTO_CONFIRM_CURRENCY_TEXT : TRADE_AUTO_CONFIRM_TEXT;
-}
-
 export function tradeMembershipMessage(status: TradeMemberStatus | null, joinPolicy: string): string {
   if (status === 'banned') return 'ამ საბზონაში მონაწილეობა შეზღუდულია';
   if (status === 'pending') return 'გაწევრიანება ჯერ არ დადასტურებულა';

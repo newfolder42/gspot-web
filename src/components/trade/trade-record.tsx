@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import CurrencyIcon from '@/components/currency/currency-icon';
-import { GiftIcon } from '@/components/icons';
+import { GiftIcon, LockIcon } from '@/components/icons';
 import ItemIcon from '@/components/inventory/item-icon';
 import { formatCurrencyAmount, type CurrencyType } from '@/types/currency';
 import { itemQualityColor } from '@/types/item';
@@ -32,7 +32,7 @@ export function RealReward({ text, quantity }: { text: string; quantity: number 
   );
 }
 
-/** An amount of a currency, laid out like an item line. `held` adds how much the viewer has. */
+/** An amount of a currency, laid out like an item line. `held` adds the balance to the icon. */
 export function CurrencyLine({
   currency,
   amount,
@@ -42,7 +42,7 @@ export function CurrencyLine({
 }: {
   currency: CurrencyType;
   amount: number;
-  /** the price side says how much the viewer has */
+  /** the price side shows how much the viewer has */
   held?: number;
   reserved?: number;
   large?: boolean;
@@ -50,20 +50,22 @@ export function CurrencyLine({
   return (
     <span className="flex items-center gap-2">
       <span
-        className={`shrink-0 rounded flex items-center justify-center bg-black/60 border-2 border-amber-400 ${large ? 'w-11 h-11' : 'w-9 h-9'}`}
+        className={`relative shrink-0 rounded flex items-center justify-center bg-black/60 border-2 border-amber-400 ${large ? 'w-11 h-11' : 'w-9 h-9'}`}
       >
         <CurrencyIcon iconUrl={currency.iconUrl} name={currency.name} className={large ? 'w-7 h-7' : 'w-5 h-5'} />
-      </span>
-      <span className="min-w-0">
-        <span className="block text-xs font-medium leading-tight break-words text-amber-500 dark:text-amber-300">
-          {currency.name} × {formatCurrencyAmount(amount)}
-        </span>
-        {held !== undefined && (
-          <span className={`block text-[11px] ${held >= amount ? 'text-zinc-400' : 'text-red-400'}`}>
-            გაქვს {formatCurrencyAmount(held)}
-            {reserved > 0 && ` (დაჯავშნილი ${formatCurrencyAmount(reserved)})`}
+        {held !== undefined && reserved > 0 && (
+          <span className="absolute bottom-0.5 left-0.5 flex items-center justify-center w-4 h-4 rounded-sm bg-black/70 text-amber-300">
+            <LockIcon className="w-3 h-3" strokeWidth={2.5} />
           </span>
         )}
+        {held !== undefined && held + reserved > 0 && (
+          <span className="absolute bottom-0.5 right-1 text-[11px] font-semibold leading-none text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]">
+            {formatCurrencyAmount(held + reserved)}
+          </span>
+        )}
+      </span>
+      <span className="min-w-0 text-xs font-medium leading-tight break-words text-amber-500 dark:text-amber-300">
+        {currency.name} × {formatCurrencyAmount(amount)}
       </span>
     </span>
   );
@@ -166,17 +168,18 @@ export default function TradeRecord({
         </div>
       )}
 
-      <div className="mt-2 grid grid-cols-2 gap-3">
+      <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
         <div className="space-y-1.5">
-          <p className="text-[11px] uppercase text-zinc-500">{view === 'mine' ? 'აძლევ' : 'აძლევს'}</p>
           <Lines lines={record.costs} quantity={record.quantity} />
           {record.currencyCosts.map((line) => (
             <CurrencyLine key={line.currency.alias} currency={line.currency} amount={line.amount * record.quantity} />
           ))}
           {record.realCost && <RealCost text={record.realCost} quantity={record.quantity} />}
         </div>
+        <span aria-hidden className="text-zinc-500">
+          →
+        </span>
         <div className="space-y-1.5">
-          <p className="text-[11px] uppercase text-zinc-500">{view === 'mine' ? 'იღებ' : 'იღებს'}</p>
           <Lines lines={record.rewards} quantity={record.quantity} />
           {record.currencyRewards.map((line) => (
             <CurrencyLine key={line.currency.alias} currency={line.currency} amount={line.amount * record.quantity} />

@@ -29,8 +29,8 @@ export const MAP_IN_RANGE_LABEL = 'ახლოს ხარ';
 const WEEKDAYS = ['კვირა', 'ორშაბათი', 'სამშაბათი', 'ოთხშაბათი', 'ხუთშაბათი', 'პარასკევი', 'შაბათი'];
 const ON_WEEKDAYS = ['კვირას', 'ორშაბათს', 'სამშაბათს', 'ოთხშაბათს', 'ხუთშაბათს', 'პარასკევს', 'შაბათს'];
 
-export const MAP_HERE_LABEL = 'აქ არის';
-export const MAP_AWAY_LABEL = 'ახლა არ არის';
+export const MAP_HERE_LABEL = 'ადგილზეა';
+export const MAP_AWAY_LABEL = 'არ იმყოფება ადგილზე';
 export const MAP_HOURS_LABEL = 'საათები';
 export const MAP_ACTIVE_FILTER_LABEL = 'ახლა აქტიური';
 export const MAP_NO_MATCH_TEXT = 'ამ ფილტრით პერსონაჟი არ ჩანს';
@@ -55,7 +55,7 @@ export function formatMapStatusDetail({ active, hours, opens, week }: MapCharact
         : daysAhead > 1
           ? ON_WEEKDAYS[weekdayOf(opens.date)]
           : `${opens.date.slice(8, 10)}.${opens.date.slice(5, 7)}`;
-  return `გამოჩნდება ${day}${opens.time ? ` ${opens.time}-ზე` : ''}`;
+  return `ხელმისაწვდომია ${day}${opens.time ? ` ${opens.time}-ზე` : ''}`;
 }
 
 /** The week as label and hours, today first. */
@@ -66,7 +66,7 @@ export function formatMapWeek(week: NonNullable<MapCharacterType['week']>): { da
       hours === 'all'
         ? 'მთელი დღე'
         : hours.length === 0
-          ? 'არ არის'
+          ? '--:--'
           : hours.map((h) => `${h.from} - ${h.to}`).join(', '),
   }));
 }

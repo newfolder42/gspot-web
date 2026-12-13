@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ItemDetailsModal } from '@/components/inventory/ItemDetailsModal';
 import { ItemIcon } from '@/components/inventory/ItemIcon';
+import { TradeIcon } from '@/components/trade/TradeIcon';
 import { CurrencyLine, RealCost, RealReward, TradeRecord, XpLine } from '@/components/trade/TradeRecord';
 import { JoinButton } from '@/components/zone/JoinButton';
 import { Colors } from '@/constants/colors';
@@ -21,7 +22,6 @@ import {
   TRADE_REFUSAL_LABELS,
   TRADE_SHOW_CODE_TEXT,
   TRADE_XP_UNIT,
-  tradeConfirmText,
   tradeMembershipMessage,
   type TradeLineType,
   type TradeOfferType,
@@ -37,9 +37,6 @@ const TITLE_COLOR = '#ffd100';
 
 type Coords = { latitude: number; longitude: number };
 
-/** A confirmation waiting for its second tap. The key stays while a lost answer is retried. */
-type Pending = { offerId: number; quantity: number; requestKey: string };
-
 type Notice =
   | {
       kind: 'received';
@@ -52,17 +49,16 @@ type Notice =
 
 function TradeItem({
   line,
-  amount,
   showHeld,
   onOpen,
 }: {
   line: TradeLineType;
-  amount: number;
-  /** the price side says how many the viewer has */
+  /** the price side shows how many the viewer has, as the bag does */
   showHeld: boolean;
   onOpen: (item: PostItemType) => void;
 }) {
   const color = itemQualityColor(line.item.quality);
+  const owned = line.held + line.reserved;
 
   return (
     <Pressable onPress={() => onOpen(line.item)} className="flex-row items-center gap-2">
@@ -71,41 +67,24 @@ function TradeItem({
         style={{ borderWidth: 2, borderColor: color, backgroundColor: 'rgba(0,0,0,0.6)' }}
       >
         <ItemIcon iconUrl={line.item.iconUrl} size={30} />
-        {amount > 1 && (
+        {showHeld && line.reserved > 0 && (
+          <View className="absolute bottom-0 left-0">
+            <Feather name="lock" size={11} color="#fcd34d" />
+          </View>
+        )}
+        {showHeld && line.item.stackable && owned > 0 && (
           <Text
             className="absolute bottom-0 right-0.5 text-[11px] font-semibold text-white"
             style={{ textShadowColor: 'rgba(0,0,0,0.9)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 }}
           >
-            {amount}
+            {owned}
           </Text>
         )}
       </View>
-      <View className="flex-1">
-        <Text className="text-xs font-medium" style={{ color }}>
-          {line.item.name}
-        </Text>
-        {showHeld && (
-          <Text className={`text-[11px] ${line.held >= amount ? 'text-zinc-400' : 'text-red-400'}`}>
-            გაქვს {line.held}
-            {line.reserved > 0 ? ` (დაჯავშნილი ${line.reserved})` : ''}
-          </Text>
-        )}
-      </View>
-    </Pressable>
-  );
-}
-
-function StepButton({ label, hint, disabled, onPress }: { label: string; hint: string; disabled: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      hitSlop={6}
-      accessibilityLabel={hint}
-      className="w-9 h-9 rounded items-center justify-center"
-      style={{ borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)', opacity: disabled ? 0.4 : 1 }}
-    >
-      <Text className="text-base text-zinc-100">{label}</Text>
+      <Text className="flex-1 text-xs font-medium" style={{ color }}>
+        {line.item.name}
+        {line.quantity > 1 ? ` × ${line.quantity}` : ''}
+      </Text>
     </Pressable>
   );
 }
@@ -113,29 +92,28 @@ function StepButton({ label, hint, disabled, onPress }: { label: string; hint: s
 function OfferCard({
   offer,
   tradable,
-  pending,
+  trading,
   busy,
-  onAsk,
-  onConfirm,
-  onCancel,
+  onTrade,
   onOpenItem,
 }: {
   offer: TradeOfferType;
   /** false while something about the viewer (membership, range) rules trading out */
   tradable: boolean;
-  pending: Pending | null;
+  /** this offer's trade is on its way */
+  trading: boolean;
   busy: boolean;
-  onAsk: (quantity: number) => void;
-  onConfirm: () => void;
-  onCancel: () => void;
+  onTrade: () => void;
   onOpenItem: (item: PostItemType) => void;
 }) {
-  const [chosen, setChosen] = useState(1);
-  const confirming = pending?.offerId === offer.id;
-  // the most possible can fall after a trade, so the choice is held inside it
-  const quantity = confirming ? pending.quantity : Math.min(chosen, Math.max(1, offer.maxQuantity));
   const canTake = tradable && offer.block === null;
   const manual = offer.mode === 'manual';
+  // greyed only for what the viewer lacks; range and membership leave the offer lit
+  const owned =
+    offer.costs.every((line) => line.held >= line.quantity) &&
+    offer.currencyCosts.every((line) => line.held >= line.amount);
+  // the greyed state already says the viewer is short of the price
+  const block = offer.block === 'not_enough_items' || offer.block === 'not_enough_currency' ? null : offer.block;
 
   const meta = [
     offer.stockRemaining === null ? null : `დარჩენილია ${offer.stockRemaining}`,
@@ -152,91 +130,54 @@ function OfferCard({
       {manual && <Text className="mb-2 text-[11px] font-medium text-amber-300">{TRADE_MANUAL_LABEL}</Text>}
 
       <View className="flex-row items-center gap-2">
-        <View className="flex-1 gap-1.5">
-          <Text className="text-[11px] uppercase text-zinc-500">აძლევ</Text>
-          {offer.costs.map((line) => (
-            <TradeItem key={line.item.alias} line={line} amount={line.quantity * quantity} showHeld onOpen={onOpenItem} />
-          ))}
-          {offer.currencyCosts.map((line) => (
-            <CurrencyLine
-              key={line.currency.alias}
-              currency={line.currency}
-              amount={line.amount * quantity}
-              held={line.held}
-              reserved={line.reserved}
-              large
-            />
-          ))}
-          {!!offer.realCost && <RealCost text={offer.realCost} quantity={quantity} />}
+        <View className="flex-1 flex-row items-center gap-2" style={{ opacity: owned ? 1 : 0.4 }}>
+          <View className="flex-1 gap-1.5">
+            {offer.costs.map((line) => (
+              <TradeItem key={line.item.alias} line={line} showHeld onOpen={onOpenItem} />
+            ))}
+            {offer.currencyCosts.map((line) => (
+              <CurrencyLine
+                key={line.currency.alias}
+                currency={line.currency}
+                amount={line.amount}
+                held={line.held}
+                reserved={line.reserved}
+                large
+              />
+            ))}
+            {!!offer.realCost && <RealCost text={offer.realCost} quantity={1} />}
+          </View>
+          <Feather name="arrow-right" size={16} color="#71717a" />
+          <View className="flex-1 gap-1.5">
+            {offer.rewards.map((line) => (
+              <TradeItem key={line.item.alias} line={line} showHeld={false} onOpen={onOpenItem} />
+            ))}
+            {offer.currencyRewards.map((line) => (
+              <CurrencyLine key={line.currency.alias} currency={line.currency} amount={line.amount} large />
+            ))}
+            {offer.xpReward > 0 && <XpLine xp={offer.xpReward} large />}
+            {!!offer.realReward && <RealReward text={offer.realReward} quantity={1} />}
+          </View>
         </View>
-        <Feather name="arrow-right" size={16} color="#71717a" />
-        <View className="flex-1 gap-1.5">
-          <Text className="text-[11px] uppercase text-zinc-500">იღებ</Text>
-          {offer.rewards.map((line) => (
-            <TradeItem
-              key={line.item.alias}
-              line={line}
-              amount={line.quantity * quantity}
-              showHeld={false}
-              onOpen={onOpenItem}
-            />
-          ))}
-          {offer.currencyRewards.map((line) => (
-            <CurrencyLine key={line.currency.alias} currency={line.currency} amount={line.amount * quantity} large />
-          ))}
-          {offer.xpReward > 0 && <XpLine xp={offer.xpReward * quantity} large />}
-          {!!offer.realReward && <RealReward text={offer.realReward} quantity={quantity} />}
-        </View>
+        <Pressable
+          onPress={onTrade}
+          disabled={!canTake || busy}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={manual ? 'მოთხოვნა' : 'გაცვლა'}
+          className="w-11 h-11 rounded-md bg-teal-600 items-center justify-center"
+          style={{ opacity: !canTake || (busy && !trading) ? 0.4 : 1 }}
+        >
+          {trading ? (
+            <ActivityIndicator size="small" color={Colors.onAccent} />
+          ) : (
+            <TradeIcon size={24} color={Colors.onAccent} />
+          )}
+        </Pressable>
       </View>
 
       {meta.length > 0 && <Text className="mt-2 text-[11px] text-zinc-400">{meta.join(' · ')}</Text>}
-      {offer.block && <Text className="mt-1.5 text-xs text-amber-300">{TRADE_REFUSAL_LABELS[offer.block]}</Text>}
-
-      {confirming ? (
-        <View className="mt-2">
-          <Text className="text-xs text-zinc-200">{tradeConfirmText(offer)}</Text>
-          <View className="mt-1.5 flex-row justify-end gap-2">
-            <Pressable onPress={onCancel} disabled={busy} className="rounded-md px-3 py-2" style={{ opacity: busy ? 0.5 : 1 }}>
-              <Text className="text-sm text-zinc-300">გაუქმება</Text>
-            </Pressable>
-            <Pressable
-              onPress={onConfirm}
-              disabled={busy || !canTake}
-              className="rounded-md bg-teal-600 px-3 py-2 min-w-28 items-center"
-              style={{ opacity: !canTake ? 0.5 : 1 }}
-            >
-              {busy ? (
-                <ActivityIndicator size="small" color={Colors.onAccent} />
-              ) : (
-                <Text className="text-sm font-semibold text-white">დადასტურება</Text>
-              )}
-            </Pressable>
-          </View>
-        </View>
-      ) : (
-        <View className="mt-2 flex-row items-center justify-end gap-3">
-          {canTake && offer.maxQuantity > 1 && (
-            <View className="flex-row items-center gap-2">
-              <StepButton label="−" hint="ერთით ნაკლები" disabled={quantity <= 1} onPress={() => setChosen(Math.max(1, quantity - 1))} />
-              <Text className="min-w-6 text-center text-sm font-semibold text-zinc-100">{quantity}</Text>
-              <StepButton
-                label="+"
-                hint="ერთით მეტი"
-                disabled={quantity >= offer.maxQuantity}
-                onPress={() => setChosen(Math.min(offer.maxQuantity, quantity + 1))}
-              />
-            </View>
-          )}
-          <Pressable
-            onPress={() => onAsk(quantity)}
-            disabled={!canTake || busy}
-            className="rounded-md bg-teal-600 px-4 py-2"
-            style={{ opacity: !canTake || busy ? 0.4 : 1 }}
-          >
-            <Text className="text-sm font-semibold text-white">{manual ? 'მოთხოვნა' : 'გაცვლა'}</Text>
-          </Pressable>
-        </View>
-      )}
+      {block && <Text className="mt-1.5 text-xs text-amber-300">{TRADE_REFUSAL_LABELS[block]}</Text>}
     </View>
   );
 }
@@ -259,8 +200,10 @@ export function TradeWindow({
   const queryClient = useQueryClient();
   const router = useRouter();
   const maxHeight = useDialogScrollHeight(120, 560);
-  const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
+  const [tradingId, setTradingId] = useState<number | null>(null);
+  // a key is kept only while its answer is unknown, so trying again trades once
+  const retryKeys = useRef(new Map<number, string>());
   const [notice, setNotice] = useState<Notice | null>(null);
   const [openItem, setOpenItem] = useState<PostItemType | null>(null);
 
@@ -283,10 +226,11 @@ export function TradeWindow({
           ? 'out_of_range'
           : null;
 
-  async function confirm() {
-    const offer = data?.offers.find((o) => o.id === pending?.offerId);
-    if (!pending || !offer || busy) return;
+  /** One tap, one exchange. */
+  async function trade(offer: TradeOfferType) {
+    if (busy) return;
     setBusy(true);
+    setTradingId(offer.id);
     setNotice(null);
     try {
       const here = await readTradePosition();
@@ -295,7 +239,15 @@ export function TradeWindow({
         return;
       }
 
-      const result = await tradesApi.trade({ ...pending, locationId: character.locationId, position: here });
+      const requestKey = retryKeys.current.get(offer.id) ?? newRequestKey();
+      retryKeys.current.set(offer.id, requestKey);
+      const result = await tradesApi.trade({
+        offerId: offer.id,
+        quantity: 1,
+        requestKey,
+        locationId: character.locationId,
+        position: here,
+      });
       setNotice(
         !result.success
           ? { kind: 'refused', reason: result.reason }
@@ -303,16 +255,13 @@ export function TradeWindow({
             ? { kind: 'requested', code: result.pending.code, expiresAt: result.pending.expiresAt }
             : {
                 kind: 'received',
-                lines: offer.rewards.map((l) => ({ item: l.item, quantity: l.quantity * pending.quantity })),
-                currencies: offer.currencyRewards.map((l) => ({
-                  currency: l.currency,
-                  amount: l.amount * pending.quantity,
-                })),
-                xp: offer.xpReward * pending.quantity,
+                lines: offer.rewards.map((l) => ({ item: l.item, quantity: l.quantity })),
+                currencies: offer.currencyRewards.map((l) => ({ currency: l.currency, amount: l.amount })),
+                xp: offer.xpReward,
               }
       );
       // an error may have left the trade done: keeping the key makes a second try safe
-      if (result.success || result.reason !== 'error') setPending(null);
+      if (result.success || result.reason !== 'error') retryKeys.current.delete(offer.id);
       if (result.success) {
         void queryClient.invalidateQueries({ queryKey: ['inventory'] });
         void queryClient.invalidateQueries({ queryKey: ['trade-lists'] });
@@ -323,6 +272,7 @@ export function TradeWindow({
       setNotice({ kind: 'refused', reason: 'error' });
     } finally {
       setBusy(false);
+      setTradingId(null);
     }
   }
 
@@ -472,14 +422,9 @@ export function TradeWindow({
                 key={offer.id}
                 offer={offer}
                 tradable={obstacle === null}
-                pending={pending}
+                trading={tradingId === offer.id}
                 busy={busy}
-                onAsk={(quantity) => {
-                  setNotice(null);
-                  setPending({ offerId: offer.id, quantity, requestKey: newRequestKey() });
-                }}
-                onConfirm={() => void confirm()}
-                onCancel={() => setPending(null)}
+                onTrade={() => void trade(offer)}
                 onOpenItem={setOpenItem}
               />
             ))}

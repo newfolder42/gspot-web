@@ -1,7 +1,7 @@
 # გაცვლა — trading with characters
 
 A zone character standing on the map exchanges items with users. An **automatic** offer moves
-the items the moment the user confirms; a **manual** one files a request that an approver has to
+the items the moment the user taps the trade button (one exchange per tap, no second confirmation); a **manual** one files a request that an approver has to
 accept, and may give something real the app only describes. Trading between users and
 reputation are not built.
 
@@ -172,7 +172,7 @@ SELECT o.id, 'cost', c.id, 40 FROM o, currencies c WHERE c.alias = 'kula';
 
 ## Requests
 
-A confirm on a manual offer files a `trades` row with status `pending`, a four-digit `code` and
+A tap on a manual offer files a `trades` row with status `pending`, a four-digit `code` and
 `expires_at` 48 hours on. **Nothing moves.** The price, the stock, the user's limit and room for
 the rewards that it takes up are all counted from the live pending rows
 (`src/lib/tradeSql.ts`), so there is no counter to keep: rejecting, cancelling or passing the
