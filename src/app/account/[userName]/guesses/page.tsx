@@ -13,13 +13,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
-const EMPTY_GUESSES_MESSAGES = [
-  'უსაქმურობის სუნი დგას...',
-  'ვესტერნის ფილმებში რომ გამხმარი ბალახი დაგორავს ის...',
-  'გამოსაცნობი ჯერ კიდევ ბევრია!',
-  'აქამდე რა გაუკეთებია რომ ახლა რამე გააკეთოს...',
-];
-
 export default async function AccountGuessesPage({ params }: { params: Promise<{ userName: string }> }) {
   const { userName } = await params;
 
@@ -27,9 +20,8 @@ export default async function AccountGuessesPage({ params }: { params: Promise<{
   if (!data) return notFound();
 
   const userGuesses = await getUserGuesses(data.user.id);
-  const emptyMessage = EMPTY_GUESSES_MESSAGES[Math.floor(Math.random() * EMPTY_GUESSES_MESSAGES.length)];
 
   return (
-    <GuessesHistory guesses={userGuesses} emptyMessage={emptyMessage} />
+    <GuessesHistory guesses={userGuesses} />
   );
 }

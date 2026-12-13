@@ -76,7 +76,7 @@ export default function PasswordRestoreForm() {
         };
         setError(errorMessages[result.error || ''] || "დაფიქსირდა შეცდომა");
       }
-    } catch (err) {
+    } catch {
       setError("დაფიქსირდა შეცდომა. გთხოვ ხელახლა სცადე.");
     } finally {
       setLoading(false);
@@ -206,7 +206,7 @@ export default function PasswordRestoreForm() {
         };
         setError(errorMessages[result.error || ''] || "დაფიქსირდა შეცდომა");
       }
-    } catch (err) {
+    } catch {
       setError("დაფიქსირდა შეცდომა. გთხოვ ხელახლა სცადე.");
     } finally {
       setLoading(false);

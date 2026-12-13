@@ -6,7 +6,7 @@ type SwitchProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'checked
 };
 
 const Switch = forwardRef<HTMLInputElement, SwitchProps>(
-  ({ checked, onCheckedChange, disabled, className, ...props }, ref) => {
+  ({ checked, onCheckedChange, disabled, ...props }, ref) => {
     return (
       <label
         className={`

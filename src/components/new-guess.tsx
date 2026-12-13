@@ -227,7 +227,7 @@ export default function NewGuess({ postId, postImage, postTitle, closeLabel = 'á
       if (createdGuess) {
         onSubmitted?.(createdGuess);
       }
-    } catch (err) {
+    } catch {
       setSubmitting('error');
     }
   };

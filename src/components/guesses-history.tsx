@@ -64,11 +64,11 @@ function GuessList({ title, icon, guesses }: { title: string; icon: React.ReactN
   );
 }
 
-export default function GuessesHistory({ guesses, emptyMessage }: { guesses: GuessItem[]; emptyMessage?: string }) {
+export default function GuessesHistory({ guesses }: { guesses: GuessItem[] }) {
   if (guesses.length === 0) {
     return (
       <div className="p-6 text-center">
-        <p className="text-zinc-500 dark:text-zinc-400">{emptyMessage ?? "უსაქმურობის სუნი დგას..."}</p>
+        <p className="text-zinc-500 dark:text-zinc-400">გამოსაცნობი ბევრია</p>
       </div>
     );
   }

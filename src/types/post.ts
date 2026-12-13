@@ -50,21 +50,6 @@ export type PostType = {
   activity?: PostActivityType | null;
 };
 
-export enum DifficultyLevel {
-  DOWNVOTE = -1,
-  EASY = 1,
-  GOOD = 2,
-  HARD = 3
-}
-
-export type GpsPostRatingType = {
-  DOWNVOTE: number;
-  EASY: number;
-  GOOD: number;
-  HARD: number;
-  total: number;
-};
-
 export type PostImageVariants = {
   thumb: string;
   feed: string;
@@ -75,8 +60,6 @@ export type GpsPostType = PostType & {
   image: string;
   imageVariants?: PostImageVariants | null;
   dateTaken?: string | null;
-  ratings?: GpsPostRatingType;
-  userRating?: DifficultyLevel | null;
   guessCount?: number | null;
   userHasGuessed?: boolean;
   tag?: { id: number; name: string; color: string } | null;

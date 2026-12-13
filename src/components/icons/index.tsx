@@ -839,21 +839,3 @@ export function MinimizeIcon({ className = "w-5 h-5", strokeWidth = 2 }: IconPro
     </svg>
   );
 }
-
-/** Two opposite arrows: something goes, something comes. */
-export function TradeIcon({ className = "w-5 h-5", strokeWidth = 2.25 }: IconProps) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={strokeWidth}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4" />
-    </svg>
-  );
-}

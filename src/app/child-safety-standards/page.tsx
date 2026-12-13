@@ -77,8 +77,8 @@ export default function ChildSafetyStandardsPage() {
             abuse, exploitation, or extraction of explicit content.
           </Item>
           <Item label="Endangerment">
-            Content or behavior that puts a minor's physical safety or wellbeing at
-            risk, including sharing a minor's location or personal details without
+            Content or behavior that puts a minor&apos;s physical safety or wellbeing at
+            risk, including sharing a minor&apos;s location or personal details without
             appropriate consent.
           </Item>
           <Item label="Facilitation">
