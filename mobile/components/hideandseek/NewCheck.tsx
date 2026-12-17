@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Feather } from '@expo/vector-icons';
 import { hideAndSeekApi } from '@/lib/hideAndSeek';
 import { getLiveLocation } from '@/lib/location';
+import { saveLocalPhotoToGallery } from '@/lib/gallery';
 import { formatDistance } from '@/types/hide-and-seek';
 import type { HideAndSeekCheckResultType } from '@/types/hide-and-seek';
 import { Colors, useTheme } from '@/constants/colors';
@@ -36,6 +37,7 @@ export function NewCheck({ postId, checksRemaining, onSubmitted }: Props) {
     const picked = await ImagePicker.launchCameraAsync({ quality: 0.8 });
     if (picked.canceled || !picked.assets?.[0]) return;
     const asset = picked.assets[0];
+    void saveLocalPhotoToGallery(asset.uri);
 
     try {
       setBusy('locating');

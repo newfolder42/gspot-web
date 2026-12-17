@@ -11,6 +11,8 @@ import { TagBadge } from '@/components/ui/TagBadge';
 import { PostActionBar } from '@/components/PostActionBar';
 import { PostOptionsDialog, bookmarkOption } from '@/components/PostOptionsDialog';
 import { useBookmarkToggle } from '@/lib/bookmarks';
+import { savePhotoOption } from '@/lib/gallery';
+import { useAuth } from '@/contexts/AuthContext';
 import { useLayout } from '@/lib/layout';
 import { Colors, useTheme } from '@/constants/colors';
 import type { MobilePostType } from '@/types/post';
@@ -42,8 +44,10 @@ export function FeedPostCard({ item, showZone = true }: { item: MobilePostType; 
   const theme = useTheme();
   const { isLandscape, availableWidth, photoMaxHeight } = useLayout();
   const bookmark = useBookmarkToggle();
+  const { user } = useAuth();
   const [showOptions, setShowOptions] = useState(false);
   const isQuest = item.type === 'quest-completion';
+  const savePhoto = savePhotoOption(item, user?.id != null && Number(item.userId) === Number(user.id));
   const photos = item.photos ?? [];
   // Upright a lone quest photo is a full-width square. Sideways that square is
   // taller than the window, so it shrinks to what fits and sits in the middle.
@@ -189,6 +193,7 @@ export function FeedPostCard({ item, showZone = true }: { item: MobilePostType; 
             bookmarkOption(!!item.userBookmarked, () =>
               bookmark.mutate({ postId: Number(item.id), save: !item.userBookmarked })
             ),
+            ...(savePhoto ? [savePhoto] : []),
           ]}
           onClose={() => setShowOptions(false)}
         />

@@ -28,6 +28,7 @@ import { PostPhoto } from '@/components/ui/PostPhoto';
 import { PostItemsOverlay } from '@/components/inventory/PostItemsOverlay';
 import { syncPostInCaches } from '@/lib/postCache';
 import { useBookmarkToggle } from '@/lib/bookmarks';
+import { savePhotoOption } from '@/lib/gallery';
 import type { GuessResult } from '@/types/post-guess';
 import { Colors, useTheme } from '@/constants/colors';
 import { HideAndSeekPanel } from '@/components/hideandseek/HideAndSeekPanel';
@@ -521,14 +522,17 @@ export default function PostPageScreen() {
   const saveOption = bookmarkOption(!!post.userBookmarked, () =>
     bookmark.mutate({ postId, save: !post.userBookmarked })
   );
+  const savePhoto = savePhotoOption(post, isOwner);
   const postOptions: PostOption[] = isOwner
     ? [
         saveOption,
+        ...(savePhoto ? [savePhoto] : []),
         { key: 'edit', label: 'რედაქტირება', icon: 'edit-2', onPress: () => setShowEdit(true) },
         { key: 'delete', label: 'პოსტის წაშლა', icon: 'trash-2', tone: 'danger', onPress: handleDeletePress },
       ]
     : [
         saveOption,
+        ...(savePhoto ? [savePhoto] : []),
         ...(locationReview?.canReport
           ? [{ key: 'dispute', label: 'გასაჩივრება', icon: 'flag' as const, tone: 'amber' as const, onPress: () => setShowDispute(true) }]
           : []),

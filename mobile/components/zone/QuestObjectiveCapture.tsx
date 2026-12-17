@@ -5,6 +5,7 @@ import { Feather } from '@expo/vector-icons';
 import { questsApi } from '@/lib/quests';
 import { processPostPhoto } from '@/lib/image';
 import { haversineMeters } from '@/lib/guessScore';
+import { saveLocalPhotoToGallery } from '@/lib/gallery';
 import { extractGPSFromExif, getLiveLocation, type Coords } from '@/lib/location';
 import type { ObjectiveTypeId, ObjectiveConfig, InRangeLocationConfig, CaptureMethod } from '@/types/quest';
 import { useTheme } from '@/constants/colors';
@@ -40,6 +41,7 @@ export function QuestObjectiveCapture({ userQuestId, objectiveId, type, config, 
     if (result.canceled) return;
     const asset = result.assets[0];
     if (!asset?.uri) return;
+    void saveLocalPhotoToGallery(asset.uri);
 
     setStage('processing');
     setErrorMsg(null);

@@ -24,6 +24,7 @@ import { uploadToSignedUrl } from '@/lib/upload';
 import { processPostPhoto } from '@/lib/image';
 import { MIN_POST_TITLE_LENGTH, isValidPostTitle, postTitleError, postTitleLength } from '@/lib/postTitle';
 import { requestLibraryAccess } from '@/lib/photoAccess';
+import { saveLocalPhotoToGallery } from '@/lib/gallery';
 import { MapPin, MAP_PIN_ANCHOR } from '@/components/map/MapPin';
 import { mapDefaultCenter, mapMaxBounds, mapMaxZoom, mapOverviewZoom, mapPickedZoom, mapPinColors } from '@/lib/map';
 import { Colors, useTheme } from '@/constants/colors';
@@ -602,6 +603,7 @@ function PhotoSubmit() {
       const asset = result.assets[0];
       if (!asset.uri) return;
       setSourceDialogOpen(false);
+      if (source === 'camera') void saveLocalPhotoToGallery(asset.uri);
 
       const size = asset.fileSize ?? 0;
       if (size > MAX_IMAGE_SIZE) {

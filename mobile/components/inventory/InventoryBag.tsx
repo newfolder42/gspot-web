@@ -21,6 +21,7 @@ const COLUMNS = 4;
 const SLOT_GAP = 8;
 
 function Slot({ item, size, onPress }: { item: InventoryItemType; size: number; onPress: () => void }) {
+  const theme = useTheme();
   return (
     <Pressable
       onPress={onPress}
@@ -39,9 +40,13 @@ function Slot({ item, size, onPress }: { item: InventoryItemType; size: number; 
       {item.tradable && (
         <View
           className="absolute top-0.5 left-0.5 w-[18px] h-[18px] rounded-sm items-center justify-center"
-          style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}
+          style={
+            theme.scheme === 'dark'
+              ? { backgroundColor: 'rgba(0,0,0,0.7)' }
+              : { backgroundColor: 'rgba(255,255,255,0.9)', borderWidth: 1, borderColor: 'rgba(15,118,110,0.3)' }
+          }
         >
-          <MaterialCommunityIcons name="swap-horizontal" size={14} color="#5eead4" />
+          <MaterialCommunityIcons name="swap-horizontal" size={14} color={theme.scheme === 'dark' ? '#5eead4' : '#0f766e'} />
         </View>
       )}
       {/* Bottom-left: some or all of it is set aside by a waiting trade request. */}

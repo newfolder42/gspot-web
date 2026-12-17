@@ -103,7 +103,7 @@ export default function ItemSlot({
         <ItemIcon iconUrl={item.iconUrl} name={item.name} className="w-3/4 h-3/4" />
         {/* Top-left, so it never meets the stack size. */}
         {item.tradable && (
-          <span className="absolute top-0.5 left-0.5 flex items-center justify-center w-4 h-4 rounded-sm bg-black/70 text-teal-300">
+          <span className="absolute top-0.5 left-0.5 flex items-center justify-center w-4 h-4 rounded-sm bg-white/90 text-teal-700 ring-1 ring-teal-700/30 dark:bg-black/70 dark:text-teal-300 dark:ring-0">
             <TradeIcon className="w-3 h-3" strokeWidth={2.5} />
           </span>
         )}

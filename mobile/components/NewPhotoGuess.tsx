@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { postsApi } from '@/lib/posts';
 import { processPostPhoto } from '@/lib/image';
 import { requestLibraryAccess } from '@/lib/photoAccess';
+import { saveLocalPhotoToGallery } from '@/lib/gallery';
 import { extractGPSFromExif, type Coords } from '@/lib/location';
 import type { PhotoGuessResult } from '@/types/post-guess';
 import { useTheme } from '@/constants/colors';
@@ -53,6 +54,7 @@ export function NewPhotoGuess({ postId, onClose, onSubmitted }: Props) {
 
     const asset = res.assets[0];
     if (!asset?.uri) return;
+    if (source === 'camera') void saveLocalPhotoToGallery(asset.uri);
 
     setStage('processing');
     setErrorMsg(null);
