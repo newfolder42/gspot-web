@@ -61,11 +61,14 @@ function readPosition(): Promise<TradePosition | null> {
 function TradeItem({
   line,
   showHeld,
+  multiplier = 1,
   onOpen,
 }: {
   line: TradeLineType;
   /** the price side shows how many the viewer has, as the bag does */
   showHeld: boolean;
+  /** how many exchanges are about to be taken */
+  multiplier?: number;
   onOpen: (item: PostItemType) => void;
 }) {
   const color = itemQualityColor(line.item.quality);
@@ -95,7 +98,7 @@ function TradeItem({
       </span>
       <span className="min-w-0 text-xs font-medium leading-tight break-words" style={{ color }}>
         {line.item.name}
-        {line.quantity > 1 && ` × ${line.quantity}`}
+        {line.quantity * multiplier > 1 && ` × ${line.quantity * multiplier}`}
       </span>
     </button>
   );
@@ -115,10 +118,14 @@ function OfferCard({
   /** this offer's trade is on its way */
   trading: boolean;
   busy: boolean;
-  onTrade: () => void;
+  onTrade: (quantity: number) => void;
   onOpenItem: (item: PostItemType) => void;
 }) {
   const canTake = tradable && offer.block === null;
+  // how many exchanges one tap takes; never above what the viewer can take now
+  const [picked, setPicked] = useState(1);
+  const max = Math.max(1, offer.maxQuantity);
+  const qty = Math.min(picked, max);
   const manual = offer.mode === 'manual';
   // greyed only for what the viewer lacks; device and range leave the offer lit
   const owned =
@@ -144,37 +151,46 @@ function OfferCard({
         >
           <div className="space-y-1.5">
             {offer.costs.map((line) => (
-              <TradeItem key={line.item.alias} line={line} showHeld onOpen={onOpenItem} />
+              <TradeItem key={line.item.alias} line={line} showHeld multiplier={qty} onOpen={onOpenItem} />
             ))}
             {offer.currencyCosts.map((line) => (
               <CurrencyLine
                 key={line.currency.alias}
                 currency={line.currency}
-                amount={line.amount}
+                amount={line.amount * qty}
                 held={line.held}
                 reserved={line.reserved}
                 large
               />
             ))}
-            {offer.realCost && <RealCost text={offer.realCost} quantity={1} />}
+            {offer.realCost && <RealCost text={offer.realCost} quantity={qty} />}
           </div>
           <span aria-hidden className="text-zinc-500">
             →
           </span>
           <div className="space-y-1.5">
             {offer.rewards.map((line) => (
-              <TradeItem key={line.item.alias} line={line} showHeld={false} onOpen={onOpenItem} />
+              <TradeItem
+                key={line.item.alias}
+                line={line}
+                showHeld={false}
+                multiplier={qty}
+                onOpen={onOpenItem}
+              />
             ))}
             {offer.currencyRewards.map((line) => (
-              <CurrencyLine key={line.currency.alias} currency={line.currency} amount={line.amount} large />
+              <CurrencyLine key={line.currency.alias} currency={line.currency} amount={line.amount * qty} large />
             ))}
-            {offer.xpReward > 0 && <XpLine xp={offer.xpReward} large />}
-            {offer.realReward && <RealReward text={offer.realReward} quantity={1} />}
+            {offer.xpReward > 0 && <XpLine xp={offer.xpReward * qty} large />}
+            {offer.realReward && <RealReward text={offer.realReward} quantity={qty} />}
           </div>
         </div>
         <button
           type="button"
-          onClick={onTrade}
+          onClick={() => {
+            onTrade(qty);
+            setPicked(1);
+          }}
           disabled={!canTake || busy}
           aria-label={manual ? 'მოთხოვნა' : 'გაცვლა'}
           title={manual ? 'მოთხოვნა' : 'გაცვლა'}
@@ -183,6 +199,30 @@ function OfferCard({
           <TradeIcon className={`w-6 h-6 ${trading ? 'animate-pulse' : ''}`} />
         </button>
       </div>
+
+      {canTake && max > 1 && (
+        <div className="mt-2 flex items-center justify-end gap-2" role="group" aria-label="რაოდენობა">
+          <button
+            type="button"
+            onClick={() => setPicked(Math.max(1, qty - 1))}
+            disabled={busy || qty <= 1}
+            aria-label="შემცირება"
+            className="cursor-pointer flex h-8 w-8 items-center justify-center rounded border border-white/15 bg-white/5 text-lg leading-none text-zinc-100 hover:bg-white/10 disabled:cursor-default disabled:opacity-40"
+          >
+            −
+          </button>
+          <span className="min-w-8 text-center text-sm font-semibold tabular-nums text-zinc-100">{qty}</span>
+          <button
+            type="button"
+            onClick={() => setPicked(Math.min(max, qty + 1))}
+            disabled={busy || qty >= max}
+            aria-label="გაზრდა"
+            className="cursor-pointer flex h-8 w-8 items-center justify-center rounded border border-white/15 bg-white/5 text-lg leading-none text-zinc-100 hover:bg-white/10 disabled:cursor-default disabled:opacity-40"
+          >
+            +
+          </button>
+        </div>
+      )}
 
       {meta.length > 0 && <p className="mt-2 text-[11px] text-zinc-400">{meta.join(' · ')}</p>}
       {block && <p className="mt-1.5 text-xs text-amber-300">{TRADE_REFUSAL_LABELS[block]}</p>}
@@ -212,7 +252,7 @@ export default function TradeWindow({
   const [busy, setBusy] = useState(false);
   const [tradingId, setTradingId] = useState<number | null>(null);
   // a key is kept only while its answer is unknown, so trying again trades once
-  const retryKeys = useRef(new Map<number, string>());
+  const retryKeys = useRef(new Map<string, string>());
   const [notice, setNotice] = useState<Notice | null>(null);
   const [openItem, setOpenItem] = useState<PostItemType | null>(null);
 
@@ -263,7 +303,7 @@ export default function TradeWindow({
           : null;
 
   /** One tap, one exchange. */
-  async function trade(offer: TradeOfferType) {
+  async function trade(offer: TradeOfferType, quantity: number) {
     if (busy) return;
     setBusy(true);
     setTradingId(offer.id);
@@ -275,11 +315,13 @@ export default function TradeWindow({
         return;
       }
 
-      const requestKey = retryKeys.current.get(offer.id) ?? crypto.randomUUID();
-      retryKeys.current.set(offer.id, requestKey);
+      // another quantity is another request, so it gets its own key
+      const keyId = `${offer.id}:${quantity}`;
+      const requestKey = retryKeys.current.get(keyId) ?? crypto.randomUUID();
+      retryKeys.current.set(keyId, requestKey);
       const result = await executeTradeAction({
         offerId: offer.id,
-        quantity: 1,
+        quantity,
         requestKey,
         locationId: character.locationId,
         position: here,
@@ -291,13 +333,13 @@ export default function TradeWindow({
             ? { kind: 'requested', code: result.pending.code, expiresAt: result.pending.expiresAt }
             : {
                 kind: 'received',
-                lines: offer.rewards.map((l) => ({ item: l.item, quantity: l.quantity })),
-                currencies: offer.currencyRewards.map((l) => ({ currency: l.currency, amount: l.amount })),
-                xp: offer.xpReward,
+                lines: offer.rewards.map((l) => ({ item: l.item, quantity: l.quantity * quantity })),
+                currencies: offer.currencyRewards.map((l) => ({ currency: l.currency, amount: l.amount * quantity })),
+                xp: offer.xpReward * quantity,
               },
       );
       // an error may have left the trade done: keeping the key makes a second try safe
-      if (result.success || result.reason !== 'error') retryKeys.current.delete(offer.id);
+      if (result.success || result.reason !== 'error') retryKeys.current.delete(keyId);
       await load();
     } catch {
       // the answer was lost on the way; the same key is sent again
@@ -456,7 +498,7 @@ export default function TradeWindow({
                   tradable={obstacle === null}
                   trading={tradingId === offer.id}
                   busy={busy}
-                  onTrade={() => void trade(offer)}
+                  onTrade={(quantity) => void trade(offer, quantity)}
                   onOpenItem={setOpenItem}
                 />
               ))}

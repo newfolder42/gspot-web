@@ -48,11 +48,7 @@ export default function CreateModal({
 
       <dialog
         ref={dialogRef}
-        // Esc and the backdrop both end up here, so the state never disagrees with the dialog.
         onClose={() => setOpen(false)}
-        onClick={(e) => {
-          if (e.target === dialogRef.current) setOpen(false);
-        }}
         className="m-auto w-full max-w-lg rounded-lg bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-50 shadow-lg backdrop:bg-black/50 p-0"
       >
         <div className="p-6 max-h-[85vh] overflow-y-auto">

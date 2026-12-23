@@ -268,7 +268,7 @@ export default function CharacterMap({
 
   return (
     <div className="relative">
-      <div ref={containerRef} className="h-[75vh] min-h-[420px] w-full rounded-md overflow-hidden" />
+      <div ref={containerRef} className="isolate h-[75vh] min-h-[420px] w-full rounded-md overflow-hidden" />
 
       {!ready && (
         <div className="absolute inset-0 flex items-center justify-center rounded-md bg-zinc-100/70 dark:bg-zinc-900/70 text-sm text-zinc-500 dark:text-zinc-400">
