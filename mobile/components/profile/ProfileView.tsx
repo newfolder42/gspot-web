@@ -466,7 +466,7 @@ export function ProfileView({
           <View className="flex-1" style={{ minWidth: 0 }}>
             <XPBar info={xpInfo} />
           </View>
-          {streak ? <StreakBadge streak={streak} /> : null}
+          {streak ? <StreakBadge streak={streak} showFreezes={isOwn} /> : null}
         </View>
       </View>
 

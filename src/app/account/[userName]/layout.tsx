@@ -66,23 +66,26 @@ export default async function UserLayout({ children, params }: Props) {
 
             <div className="flex-1 min-w-0">
               <h1 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-50 truncate">&apos;{user.alias}</h1>
-              <div className="mt-1 space-y-1 text-xs text-zinc-500 dark:text-zinc-500">
-                <p className="text-xs text-zinc-400 dark:text-zinc-500 mt-1">ასაკი: {formatAge(user.age)}</p>
-              </div>
-              <div className="mt-3 flex items-center gap-3">
-                <div className="flex-1 min-w-0">
-                  <XPBar xp={xpInfo} />
-                </div>
-                {streak && <StreakBadge streak={streak} />}
+              <p className="mt-1 text-xs text-zinc-400 dark:text-zinc-500">ასაკი: {formatAge(user.age)}</p>
+              <div className="mt-2 flex items-center gap-2">
+                {currentUser && !isOwnProfile && (
+                  <>
+                    <FollowButton alias={user.alias} initialConnected={Boolean(connection?.id)} />
+                    <ReportUserButton userId={user.id} />
+                  </>
+                )}
+                {/* Kept at the right edge: its tooltip opens leftwards. */}
+                {streak && (
+                  <div className="ml-auto">
+                    <StreakBadge streak={streak} showFreezes={isOwnProfile} />
+                  </div>
+                )}
               </div>
             </div>
+          </div>
 
-            {currentUser && !isOwnProfile && (
-              <div className="flex items-start gap-2">
-                <FollowButton alias={user.alias} initialConnected={Boolean(connection?.id)} />
-                <ReportUserButton userId={user.id} />
-              </div>
-            )}
+          <div className="mt-4">
+            <XPBar xp={xpInfo} />
           </div>
         </div>
 

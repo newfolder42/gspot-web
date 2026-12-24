@@ -24,7 +24,14 @@ const FREEZE_COLOR = '#4ADE80';
  * active today, plus the freezes in hand. Tapping shows the detail the web
  * tooltip carries on hover.
  */
-export function StreakBadge({ streak }: { streak: UserStreakInfo }) {
+export function StreakBadge({
+  streak,
+  showFreezes,
+}: {
+  streak: UserStreakInfo;
+  /** Freezes are private: shown only on the viewer's own profile. */
+  showFreezes: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const theme = useTheme();
   const lit = streak.activeToday;
@@ -48,7 +55,7 @@ export function StreakBadge({ streak }: { streak: UserStreakInfo }) {
         <Text className="text-sm font-semibold" style={{ color: lit ? '#FB923C' : theme.textMuted }}>
           {streak.current}
         </Text>
-        {freezes > 0 ? (
+        {showFreezes && freezes > 0 ? (
           <View className="flex-row items-center gap-0.5 ml-1">
             <MaterialCommunityIcons name="plus-thick" size={14} color={FREEZE_COLOR} />
             <Text className="text-sm font-semibold" style={{ color: FREEZE_COLOR }}>
@@ -71,27 +78,29 @@ export function StreakBadge({ streak }: { streak: UserStreakInfo }) {
               {lit ? 'დღევანდელი დღე ჩათვლილია 🔥' : 'დღეს ჯერ აქტივობა არ ყოფილა'}
             </Text>
 
-            <View className="mt-3 pt-3 border-t border-zinc-200 dark:border-zinc-800">
-              <View className="flex-row items-center gap-1">
-                <MaterialCommunityIcons name="plus-thick" size={15} color={FREEZE_COLOR} />
-                <Text className="text-sm font-semibold text-zinc-900 dark:text-white">
-                  პატიება: {freezes}/{maxFreezes}
-                </Text>
-              </View>
-              <Text className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-                ყოველი {everyDays} აქტიური დღე ერთ პატიებას იძლევა, გამოტოვებულ დღეს ის ავტომატურად იხარჯება
-              </Text>
-              {pending > 0 ? (
-                <Text className="mt-1 text-xs" style={{ color: FREEZE_COLOR }}>
-                  გამოტოვებული დღე პატიებით ჩაითვლება, თუ დღეს აქტივობა იქნება
-                </Text>
-              ) : null}
-              {freezes < maxFreezes ? (
+            {showFreezes ? (
+              <View className="mt-3 pt-3 border-t border-zinc-200 dark:border-zinc-800">
+                <View className="flex-row items-center gap-1">
+                  <MaterialCommunityIcons name="plus-thick" size={15} color={FREEZE_COLOR} />
+                  <Text className="text-sm font-semibold text-zinc-900 dark:text-white">
+                    პატიება: {freezes}/{maxFreezes}
+                  </Text>
+                </View>
                 <Text className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-                  შემდეგ პატიებამდე: {nextIn} დღე
+                  ყოველი {everyDays} აქტიური დღე ერთ პატიებას იძლევა, გამოტოვებულ დღეს ის ავტომატურად იხარჯება
                 </Text>
-              ) : null}
-            </View>
+                {pending > 0 ? (
+                  <Text className="mt-1 text-xs" style={{ color: FREEZE_COLOR }}>
+                    გამოტოვებული დღე პატიებით ჩაითვლება, თუ დღეს აქტივობა იქნება
+                  </Text>
+                ) : null}
+                {freezes < maxFreezes ? (
+                  <Text className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                    შემდეგ პატიებამდე: {nextIn} დღე
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
           </View>
         </Pressable>
       </Modal>
