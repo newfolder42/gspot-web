@@ -8,15 +8,19 @@ type Props = {
   initialConnected?: boolean;
 };
 
-const RemoveSvg = () => (
-  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 16 16">
-    <path d="M8 16A8 8 0 1 1 8 0a8 8 0 0 1 0 16Zm3.78-9.72a.751.751 0 0 0-.018-1.042.751.751 0 0 0-1.042-.018L6.75 9.19 5.28 7.72a.751.751 0 0 0-1.042.018.751.751 0 0 0-.018 1.042l2 2a.75.75 0 0 0 1.06 0Z"></path>
+const UserPlusSvg = () => (
+  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
+    <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+    <circle cx="8.5" cy="7" r="4" />
+    <path d="M20 8v6M23 11h-6" />
   </svg>
 );
 
-const CheckSvg = () => (
-  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 16 16">
-    <path d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.75.75 0 1 1 1.06 1.06L9.06 8l3.22 3.22a.75.75 0 1 1-1.06 1.06L8 9.06l-3.22 3.22a.75.75 0 0 1-1.06-1.06L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z" />
+const UserCheckSvg = () => (
+  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
+    <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+    <circle cx="8.5" cy="7" r="4" />
+    <path d="m17 11 2 2 4-4" />
   </svg>
 );
 
@@ -48,20 +52,17 @@ export default function FollowButton({ alias, initialConnected = false }: Props)
   }
 
   return (
-    <div className="">
+    <div className="shrink-0">
       <button
         onClick={handleFollow}
         disabled={loading}
-        className={`inline-flex items-center px-3 py-1.5 rounded-md text-sm transition ${loading
-          ? 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200'
-          : connected
-            ? 'bg-red-600 text-white hover:bg-red-700'
-            : 'bg-teal-600 text-white hover:bg-teal-700'
-          }`}
+        className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition ${connected
+          ? 'border border-zinc-300 bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700'
+          : 'bg-teal-600 text-white hover:bg-teal-700'
+          } ${loading ? 'opacity-60' : ''}`}
       >
-        {loading && <LoadingSvg />}
-        {!loading && !connected && <RemoveSvg />}
-        {!loading && connected && <CheckSvg />}
+        {loading ? <LoadingSvg /> : connected ? <UserCheckSvg /> : <UserPlusSvg />}
+        {connected ? 'გამოწერილია' : 'გამოწერა'}
       </button>
       {error && <p className="text-xs text-red-500 mt-2">{error}</p>}
     </div>

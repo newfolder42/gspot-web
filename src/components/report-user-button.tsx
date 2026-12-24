@@ -11,10 +11,11 @@ export default function ReportUserButton({ userId }: { userId: number }) {
       <button
         onClick={() => setOpen(true)}
         aria-label="მომხმარებლის რეპორტი"
-        className="inline-flex items-center px-3 py-1.5 rounded-md text-sm bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700"
+        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-700"
       >
-        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 16 16">
-          <path d="M8 15A7 7 0 1 0 8 1a7 7 0 0 0 0 14Zm0-9.5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 5.5Zm0 6.75a.875.875 0 1 1 0-1.75.875.875 0 0 1 0 1.75Z" />
+        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
+          <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+          <path d="M4 22v-7" />
         </svg>
       </button>
 

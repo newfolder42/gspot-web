@@ -15,7 +15,7 @@ export default function ConnectionCard({ alias, profilePhoto, createdAt, canUnfo
 
   return (
     <div className="flex items-center p-3 border-b border-zinc-200 dark:border-zinc-800">
-      <Link href={`/account/${alias}`} className="flex items-center gap-3 flex-1">
+      <Link href={`/account/${alias}`} className="flex items-center gap-3 flex-1 min-w-0">
         <ProfileAvatar
           name={alias}
           photoUrl={photoUrl}
