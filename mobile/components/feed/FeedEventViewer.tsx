@@ -8,6 +8,7 @@ import { LevelBadge } from '@/components/ui/LevelBadge';
 import { ProfileAvatar } from '@/components/ui/ProfileAvatar';
 import { RemoteImage } from '@/components/ui/RemoteImage';
 import { FeedEventViewersModal } from '@/components/feed/FeedEventViewersModal';
+import { LeaderboardSlide } from '@/components/feed/LeaderboardSlide';
 import { feedEventsApi } from '@/lib/feedEvents';
 import { formatTimePassed } from '@/lib/dates';
 import { useTheme } from '@/constants/colors';
@@ -17,6 +18,7 @@ import type {
   OwnFeedEvent,
   QuestCompletedDetails,
   QuestCreatedDetails,
+  ZoneLeaderboardDetails,
 } from '@/types/feed-event';
 
 const MAX_CARD_WIDTH = 480;
@@ -72,6 +74,14 @@ function SlideActor({ event, onNavigate }: { event: Slide; onNavigate?: (path: a
         characterSlug={d.characterName ? d.characterSlug : null}
         onNavigate={onNavigate}
       />
+    );
+  }
+  if (event.type === 'zone_leaderboard') {
+    const d = event.details as ZoneLeaderboardDetails;
+    return (
+      <Pressable onPress={() => onNavigate?.('/(app)/zone/[slug]', { slug: d.zoneSlug })}>
+        <Text className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">{d.zoneName}</Text>
+      </Pressable>
     );
   }
   return (
@@ -318,6 +328,9 @@ export function FeedEventViewer({ events, mode, initialIndex = 0, onClose }: Pro
     height: Math.max(MIN_MEDIA_HEIGHT, Math.min(cardWidth, mediaRoom)),
   };
 
+  // Leaderboard rows are tappable edge to edge, so paging keeps to the gutters there.
+  const pageZone = current?.type === 'zone_leaderboard' ? 24 : ('25%' as const);
+
   const goNext = () => setIndex((i) => (i < count - 1 ? i + 1 : i));
   const goPrev = () => setIndex((i) => (i > 0 ? i - 1 : i));
 
@@ -390,6 +403,19 @@ export function FeedEventViewer({ events, mode, initialIndex = 0, onClose }: Pro
                 <QuestSlide event={current} media={media} onNavigate={navigate} />
               ) : current.type === 'quest_created' ? (
                 <QuestCreatedSlide event={current} media={media} onNavigate={navigate} />
+              ) : current.type === 'zone_leaderboard' ? (
+                <LeaderboardSlide
+                  event={current}
+                  minHeight={media.height}
+                  header={
+                    <SlideHeader
+                      event={current}
+                      onNavigate={navigate}
+                      icon={<Feather name="bar-chart-2" size={26} color="#FBBF24" />}
+                    />
+                  }
+                  onNavigate={navigate}
+                />
               ) : (
                 <AchievementSlide event={current} media={media} />
               )}
@@ -444,9 +470,9 @@ export function FeedEventViewer({ events, mode, initialIndex = 0, onClose }: Pro
               pointerEvents="box-none"
               style={{ position: 'absolute', top: 56, bottom: 56, left: 0, right: 0, flexDirection: 'row' }}
             >
-              <Pressable style={{ width: '25%' }} onPress={goPrev} disabled={index === 0} />
+              <Pressable style={{ width: pageZone }} onPress={goPrev} disabled={index === 0} />
               <View style={{ flex: 1 }} pointerEvents="none" />
-              <Pressable style={{ width: '25%' }} onPress={goNext} disabled={index === count - 1} />
+              <Pressable style={{ width: pageZone }} onPress={goNext} disabled={index === count - 1} />
             </View>
           ) : null}
         </Pressable>

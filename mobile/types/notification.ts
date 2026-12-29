@@ -16,6 +16,7 @@ export type NotificationType = {
     | 'post-reward-created'
     | 'comment-reward-created'
     | 'feed-event-reaction'
+    | 'zone-leaderboard-placed'
     | 'zone-member-invitation'
     | 'zone-quest-created'
     | 'zone-quest-objective-submitted'
@@ -55,6 +56,7 @@ export type NotificationType = {
     | NotificationPostRewardCreatedDetailsType
     | NotificationHideAndSeekDetailsType
     | NotificationFeedEventReactionDetailsType
+  | NotificationZoneLeaderboardPlacedDetailsType
     | NotificationZoneMemberInvitationDetailsType
     | NotificationZoneQuestCreatedDetailsType
     | NotificationZoneQuestObjectiveSubmittedDetailsType
@@ -166,6 +168,16 @@ export type NotificationHideAndSeekDetailsType = NotificationGroupedByUsers & {
   distanceMeters?: number;
   reason?: 'expired' | 'host_ended' | 'first_found';
 };
+
+export type NotificationZoneLeaderboardPlacedDetailsType = {
+  zoneId: number,
+  zoneSlug: string,
+  zoneName: string,
+  period: 'weekly' | 'monthly',
+  periodKey: string,
+  rank: number,
+  rating: number,
+}
 
 export type NotificationFeedEventReactionDetailsType = NotificationGroupedByUsers & {
   eventId: number;
@@ -386,6 +398,12 @@ export function getNotificationContentMessage(type: NotificationType['type'], de
       if (hasSeveralUsers(d)) return `${groupActors(d, d.reactorAlias)} მოიწონეს შენი ამბავი`;
       return `${d.reactorAlias}-მა მოიწონა შენი ამბავი`;
     }
+    case 'zone-leaderboard-placed': {
+      const d = details as NotificationZoneLeaderboardPlacedDetailsType;
+      const place = ['პირველი', 'მეორე', 'მესამე'][d.rank - 1];
+      const board = d.period === 'monthly' ? 'თვის' : 'კვირის';
+      return `დაიკავე ${place} ადგილი ${board} ლიდერბორდზე: ${d.zoneName}`;
+    }
     case 'zone-member-invitation': {
       const d = details as NotificationZoneMemberInvitationDetailsType;
       return `${d.userAlias}-მა მოგიწვია საბზონაში: ${d.zoneSlug}`;
@@ -536,6 +554,10 @@ export function getNotificationRoute(notification: NotificationType): string | n
     case 'feed-event-reaction': {
       // opens the "ამბები" strip on the home feed with the user's own stories
       return `/?story=own`;
+    }
+    case 'zone-leaderboard-placed': {
+      const d = notification.details as NotificationZoneLeaderboardPlacedDetailsType;
+      return `/zone/${d.zoneSlug}/leaderboard?period=${d.periodKey}`;
     }
     case 'zone-member-invitation': {
       const d = notification.details as NotificationZoneMemberInvitationDetailsType;

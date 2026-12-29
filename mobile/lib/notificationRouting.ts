@@ -54,6 +54,16 @@ export async function openNotificationRoute(route: string | null, router: Router
     return;
   }
 
+  // /zone/:slug/leaderboard[?period=]
+  if (segments[0] === 'zone' && segments[1] && segments[2] === 'leaderboard') {
+    const period = search.match(/(?:^|&)period=([^&]+)/)?.[1];
+    router.push({
+      pathname: '/(app)/zone/[slug]',
+      params: { slug: segments[1], tab: 'leaderboard', ...(period ? { period } : {}) },
+    });
+    return;
+  }
+
   // /zone/:slug
   if (segments[0] === 'zone' && segments[1] && segments.length === 2) {
     router.push({ pathname: '/(app)/zone/[slug]', params: { slug: segments[1] } });

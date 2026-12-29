@@ -13,7 +13,7 @@ export default function QuestModal({ title, children }: { title?: string; childr
   return (
     <div className="fixed inset-0 z-layer-modal flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/60" onClick={close} aria-hidden="true" />
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-zinc-50 shadow-xl dark:bg-zinc-950">
+      <div className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl bg-zinc-50 shadow-xl dark:bg-zinc-950">
         <div className="flex flex-shrink-0 items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
           <span className="truncate text-base font-semibold text-zinc-900 dark:text-zinc-100">
             {title}

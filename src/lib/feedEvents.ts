@@ -17,15 +17,15 @@ import {
 const VISIBLE_WINDOW = "NOW() - INTERVAL '48 hours'";
 
 // Who may see an event: follower-scoped types require following the actor;
-// quest_created is scoped to active members of the quest's zone instead.
-// $1 must be the viewer's user id wherever this fragment is embedded.
+// zone types (quest_created, zone_leaderboard) are scoped to the zone's active
+// members instead. $1 must be the viewer's user id wherever this fragment is embedded.
 const VISIBILITY_FILTER = `(
-  (fe.type <> 'quest_created' AND EXISTS (
+  (fe.type NOT IN ('quest_created', 'zone_leaderboard') AND EXISTS (
      SELECT 1 FROM user_connections uc
      WHERE uc.user_id = $1 AND uc.type = 'connection' AND uc.connection_id = fe.actor_id
   ))
   OR
-  (fe.type = 'quest_created' AND EXISTS (
+  (fe.type IN ('quest_created', 'zone_leaderboard') AND EXISTS (
      SELECT 1 FROM zone_members zm
      WHERE zm.zone_id = (fe.details->>'zoneId')::bigint
        AND zm.user_id = $1 AND zm.status = 'active'
@@ -49,9 +49,33 @@ function mapEvent(row: any): FeedEvent {
 
 // quest_completed events are stored one per run (`quest:<questId>:<userQuestId>`; older rows
 // are plain `quest:<questId>`), but a bubble is the quest: bucket them by ref_id so the
-// viewer-facing group key stays `quest:<questId>`.
+// viewer-facing group key stays `quest:<questId>`. Leaderboard events bucket by zone.
 const BUCKET_KEY = `(CASE WHEN fe.type = 'quest_completed' AND fe.ref_id IS NOT NULL
-                          THEN 'quest:' || fe.ref_id ELSE fe.group_key END)`;
+                          THEN 'quest:' || fe.ref_id
+                          WHEN fe.type = 'zone_leaderboard' THEN 'leaderboard:' || fe.ref_id
+                          ELSE fe.group_key END)`;
+
+// What counts once inside a bubble: a person, or for a zone's leaderboard a period
+// (the same player can top both the week and the month).
+const SLIDE_KEY = `(CASE WHEN fe.type = 'zone_leaderboard'
+                         THEN fe.details->>'period' ELSE fe.actor_id::text END)`;
+
+// Leaderboard rows get their photo at read time: replacing a profile photo deletes the
+// old file, so a URL snapshotted into `details` would stop loading.
+const DETAILS = `(CASE WHEN fe.type = 'zone_leaderboard' THEN jsonb_set(fe.details, '{top}', (
+                    SELECT jsonb_agg(t.entry || jsonb_build_object('photoUrl', (
+                             SELECT uc.public_url FROM user_content uc
+                             WHERE uc.user_id = (t.entry->>'userId')::bigint AND uc.type = 'profile-photo'
+                             LIMIT 1
+                           )) ORDER BY t.position)
+                    FROM jsonb_array_elements(fe.details->'top') WITH ORDINALITY AS t(entry, position)
+                  ))
+                  ELSE fe.details END)`;
+
+export type FeedEventOptions = {
+  /** Installed app builds that predate zone_leaderboard can't render it. */
+  leaderboards: boolean;
+};
 
 /**
  * Preview bubbles for the strip: quests/achievements completed by people the
@@ -59,22 +83,26 @@ const BUCKET_KEY = `(CASE WHEN fe.type = 'quest_completed' AND fe.ref_id IS NOT 
  * counts once per bubble, with their latest run. Groups with any unseen event
  * come first, then newest → oldest.
  */
-export async function getFeedEventBubbles(userId: number): Promise<FeedEventBubble[]> {
+export async function getFeedEventBubbles(
+  userId: number,
+  { leaderboards }: FeedEventOptions
+): Promise<FeedEventBubble[]> {
   try {
     const res = await query(
       `WITH raw AS (
-         SELECT ${BUCKET_KEY} AS group_key, fe.actor_id, fe.type, fe.ref_id, fe.details, fe.created_at,
+         SELECT ${BUCKET_KEY} AS group_key, ${SLIDE_KEY} AS slide_key, fe.type, fe.ref_id, ${DETAILS} AS details, fe.created_at,
                 (fs.id IS NOT NULL) AS seen
          FROM feed_events fe
          LEFT JOIN feed_event_seens fs ON fs.event_id = fe.id AND fs.user_id = $1
          WHERE fe.created_at > ${VISIBLE_WINDOW}
            AND fe.actor_id <> $1
+           AND ($2::boolean OR fe.type <> 'zone_leaderboard')
            AND ${VISIBILITY_FILTER}
        ),
        visible AS (
-         SELECT DISTINCT ON (actor_id, group_key) *
+         SELECT DISTINCT ON (slide_key, group_key) *
          FROM raw
-         ORDER BY actor_id, group_key, created_at DESC
+         ORDER BY slide_key, group_key, created_at DESC
        )
        SELECT
          group_key,
@@ -87,7 +115,7 @@ export async function getFeedEventBubbles(userId: number): Promise<FeedEventBubb
        GROUP BY group_key
        ORDER BY has_unseen DESC, latest_at DESC
        LIMIT 50`,
-      [userId]
+      [userId, leaderboards]
     );
 
     return res.rows.map((row: any) => {
@@ -109,13 +137,13 @@ export async function getFeedEventBubbles(userId: number): Promise<FeedEventBubb
   }
 }
 
-/** All events inside one bubble (one per user, their latest), unseen first then newest. */
+/** All events inside one bubble (one per user or leaderboard period), unseen first then newest. */
 export async function getFeedEventGroup(userId: number, groupKey: string): Promise<FeedEvent[]> {
   try {
     const res = await query(
       `SELECT * FROM (
-         SELECT DISTINCT ON (fe.actor_id)
-                fe.id, fe.type, fe.group_key, fe.ref_id, fe.details, fe.created_at,
+         SELECT DISTINCT ON (${SLIDE_KEY})
+                fe.id, fe.type, fe.group_key, fe.ref_id, ${DETAILS} AS details, fe.created_at,
                 u.alias AS actor_alias, ux.level AS actor_level,
                 (fs.id IS NOT NULL) AS seen,
                 (fr.id IS NOT NULL) AS reacted
@@ -128,7 +156,7 @@ export async function getFeedEventGroup(userId: number, groupKey: string): Promi
            AND fe.created_at > ${VISIBLE_WINDOW}
            AND fe.actor_id <> $1
            AND ${VISIBILITY_FILTER}
-         ORDER BY fe.actor_id, fe.created_at DESC
+         ORDER BY ${SLIDE_KEY}, fe.created_at DESC
        ) latest
        ORDER BY seen ASC, created_at DESC`,
       [userId, groupKey]
@@ -142,10 +170,13 @@ export async function getFeedEventGroup(userId: number, groupKey: string): Promi
 }
 
 /** The current user's own recent events, newest first, with viewer counts. */
-export async function getOwnFeedEvents(userId: number): Promise<OwnFeedEvent[]> {
+export async function getOwnFeedEvents(
+  userId: number,
+  { leaderboards }: FeedEventOptions
+): Promise<OwnFeedEvent[]> {
   try {
     const res = await query(
-      `SELECT fe.id, fe.type, fe.group_key, fe.ref_id, fe.details, fe.created_at,
+      `SELECT fe.id, fe.type, fe.group_key, fe.ref_id, ${DETAILS} AS details, fe.created_at,
               u.alias AS actor_alias, ux.level AS actor_level,
               (SELECT COUNT(*)::int FROM feed_event_seens s WHERE s.event_id = fe.id) AS seen_count,
               (SELECT COUNT(*)::int FROM feed_event_reactions r WHERE r.event_id = fe.id) AS reaction_count
@@ -154,8 +185,9 @@ export async function getOwnFeedEvents(userId: number): Promise<OwnFeedEvent[]> 
        LEFT JOIN user_xp ux ON ux.user_id = fe.actor_id
        WHERE fe.actor_id = $1
          AND fe.created_at > ${VISIBLE_WINDOW}
+         AND ($2::boolean OR fe.type <> 'zone_leaderboard')
        ORDER BY fe.created_at DESC`,
-      [userId]
+      [userId, leaderboards]
     );
 
     return res.rows.map((row: any) => ({

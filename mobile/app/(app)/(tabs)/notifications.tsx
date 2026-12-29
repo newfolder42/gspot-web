@@ -48,6 +48,7 @@ function iconNameByType(type: NotificationType['type']): keyof typeof Feather.gl
     case 'user-started-following':
       return 'users';
     case 'user-achievement-achieved':
+    case 'zone-leaderboard-placed':
       return 'award';
     case 'post-comment-created':
       return 'message-circle';

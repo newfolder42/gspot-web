@@ -45,7 +45,11 @@ function BubblePreview({
           ) : image ? (
             <RemoteImage uri={image} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
           ) : (
-            <Feather name={type === 'achievement_unlocked' ? 'award' : 'flag'} size={24} color="#F59E0B" />
+            <Feather
+              name={type === 'achievement_unlocked' ? 'award' : type === 'zone_leaderboard' ? 'bar-chart-2' : 'flag'}
+              size={24}
+              color="#F59E0B"
+            />
           )}
         </View>
       </View>

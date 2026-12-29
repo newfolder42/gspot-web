@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { FeedEvent, OwnFeedEvent, QuestCreatedDetails } from '@/types/feed-event';
+import Link from 'next/link';
+import { FeedEvent, OwnFeedEvent, QuestCreatedDetails, ZoneLeaderboardDetails } from '@/types/feed-event';
 import UserLink from './common/user-link';
 import CharacterLink from './common/character-link';
 import TimePassed from './common/time-passed';
@@ -16,6 +17,14 @@ function SlideActor({ event }: { event: Slide }) {
         characterSlug={d.characterName ? d.characterSlug : null}
         className="text-sm"
       />
+    );
+  }
+  if (event.type === 'zone_leaderboard') {
+    const d = event.details as ZoneLeaderboardDetails;
+    return (
+      <Link href={`/zone/${d.zoneSlug}`} className="text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:underline">
+        {d.zoneName}
+      </Link>
     );
   }
   return <UserLink alias={event.actorAlias} level={event.actorLevel} className="text-sm" />;

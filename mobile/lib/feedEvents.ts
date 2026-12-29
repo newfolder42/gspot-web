@@ -31,7 +31,10 @@ export const feedEventsApi = {
   getStrip: (): Promise<{ bubbles: FeedEventBubble[]; own: OwnFeedEvent[] }> =>
     call(() =>
       apiClient
-        .get<{ bubbles: FeedEventBubble[]; own: OwnFeedEvent[] }>('/feed/events')
+        .get<{ bubbles: FeedEventBubble[]; own: OwnFeedEvent[] }>('/feed/events', {
+          // opt in to event types that older builds can't render
+          params: { include: 'zone_leaderboard' },
+        })
         .then((r) => r.data)
     ),
 

@@ -9,6 +9,7 @@ import { Slide } from './feed-event-slide-header';
 import { QuestSlide } from './feed-event-quest-slide';
 import { AchievementSlide } from './feed-event-achievement-slide';
 import { QuestCreatedSlide } from './feed-event-quest-created-slide';
+import { LeaderboardSlide } from './feed-event-leaderboard-slide';
 
 type Props = {
   events: Slide[];
@@ -116,6 +117,8 @@ export default function FeedEventViewer({ events, mode, initialIndex = 0, onClos
             <QuestSlide event={current} />
           ) : current.type === 'quest_created' ? (
             <QuestCreatedSlide event={current} />
+          ) : current.type === 'zone_leaderboard' ? (
+            <LeaderboardSlide event={current} />
           ) : (
             <AchievementSlide event={current} />
           )}

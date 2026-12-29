@@ -17,6 +17,7 @@ export function NotificationIcon({ type, details, className }: { type: Notificat
     case 'gps-post-failed': return <AlertTriangleIcon className={cls} />;
     case 'user-started-following': return <UsersIcon className={cls} />;
     case 'user-achievement-achieved': return <TrophyIcon className={cls} />;
+    case 'zone-leaderboard-placed': return <TrophyIcon className={cls} />;
     case 'post-comment-created': return <MessageIcon className={cls} />;
     case 'post-vote-created':
     case 'comment-vote-created':

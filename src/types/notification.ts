@@ -4,7 +4,7 @@ import type { RewardTargetKind } from './reward';
 
 export type NotificationType = {
   id: string;
-  type: 'gps-guess' | 'gps-photo-guess' | 'connection-created-gps-post' | 'connection-created-quest-post' | 'gps-post-failed' | 'user-started-following' | 'user-achievement-achieved' | 'post-comment-created' | 'post-vote-created' | 'comment-vote-created' | 'post-reward-created' | 'comment-reward-created' | 'feed-event-reaction' | 'zone-member-invitation' | 'zone-quest-created' | 'zone-quest-completed' | 'zone-quest-objective-rejected' | 'zone-quest-objective-accepted' | 'zone-quest-objective-submitted' | 'connection-completed-zone-quest' | 'hide-and-seek-created' | 'hide-and-seek-joined' | 'hide-and-seek-checked' | 'hide-and-seek-found' | 'hide-and-seek-ended' | 'item-found'
+  type: 'gps-guess' | 'gps-photo-guess' | 'connection-created-gps-post' | 'connection-created-quest-post' | 'gps-post-failed' | 'user-started-following' | 'user-achievement-achieved' | 'post-comment-created' | 'post-vote-created' | 'comment-vote-created' | 'post-reward-created' | 'comment-reward-created' | 'feed-event-reaction' | 'zone-leaderboard-placed' | 'zone-member-invitation' | 'zone-quest-created' | 'zone-quest-completed' | 'zone-quest-objective-rejected' | 'zone-quest-objective-accepted' | 'zone-quest-objective-submitted' | 'connection-completed-zone-quest' | 'hide-and-seek-created' | 'hide-and-seek-joined' | 'hide-and-seek-checked' | 'hide-and-seek-found' | 'hide-and-seek-ended' | 'item-found'
     | 'trade-requested'
     | 'trade-approved'
     | 'trade-rejected'
@@ -25,6 +25,7 @@ export type NotificationType = {
   | NotificationUserAchievementAchievedDetailsType | NotificationPostCommentCreatedDetailsType
   | NotificationPostVoteCreatedDetailsType | NotificationPostRewardCreatedDetailsType
   | NotificationFeedEventReactionDetailsType
+  | NotificationZoneLeaderboardPlacedDetailsType
   | NotificationZoneMemberInvitationDetailsType
   | NotificationZoneQuestCreatedDetailsType | NotificationZoneQuestCompletedDetailsType | NotificationZoneQuestObjectiveRejectedDetailsType
   | NotificationZoneQuestObjectiveAcceptedDetailsType | NotificationZoneQuestObjectiveSubmittedDetailsType
@@ -118,6 +119,16 @@ export type NotificationPostRewardCreatedDetailsType = {
   rewardName: string,
   giverId: number,
   giverAlias: string,
+}
+
+export type NotificationZoneLeaderboardPlacedDetailsType = {
+  zoneId: number,
+  zoneSlug: string,
+  zoneName: string,
+  period: 'weekly' | 'monthly',
+  periodKey: string,
+  rank: number,
+  rating: number,
 }
 
 export type NotificationFeedEventReactionDetailsType = NotificationGroupedByUsers & {
@@ -382,6 +393,12 @@ export function getNotificationContentMessage(type: NotificationType['type'], de
       if (hasSeveralUsers(d)) return `${groupActors(d, d.reactorAlias)} მოიწონეს შენი ამბავი`;
       return `${d.reactorAlias}-მა მოიწონა შენი ამბავი`;
     }
+    case 'zone-leaderboard-placed': {
+      const d = details as NotificationZoneLeaderboardPlacedDetailsType;
+      const place = ['პირველი', 'მეორე', 'მესამე'][d.rank - 1];
+      const board = d.period === 'monthly' ? 'თვის' : 'კვირის';
+      return `დაიკავე ${place} ადგილი ${board} ლიდერბორდზე: ${d.zoneName}`;
+    }
     case 'zone-member-invitation': {
       const d = details as NotificationZoneMemberInvitationDetailsType;
       return `${d.userAlias}-მა მოგიწვია საბზონაში: ${d.zoneSlug}`;
@@ -534,6 +551,10 @@ export function getNotificationRoute(notification: NotificationType): string | n
     case 'feed-event-reaction': {
       // opens the "ამბები" strip on the home feed with the user's own stories
       return `/?story=own`;
+    }
+    case 'zone-leaderboard-placed': {
+      const d = notification.details as NotificationZoneLeaderboardPlacedDetailsType;
+      return `/zone/${d.zoneSlug}/leaderboard?period=${d.periodKey}`;
     }
     case 'zone-member-invitation': {
       const d = notification.details as NotificationZoneMemberInvitationDetailsType;

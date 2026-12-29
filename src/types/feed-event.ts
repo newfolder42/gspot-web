@@ -1,4 +1,4 @@
-export type FeedEventType = 'quest_completed' | 'achievement_unlocked' | 'quest_created';
+export type FeedEventType = 'quest_completed' | 'achievement_unlocked' | 'quest_created' | 'zone_leaderboard';
 
 export type FeedEventPhoto = {
   url: string;
@@ -41,7 +41,28 @@ export type QuestCreatedDetails = {
   createdByAlias?: string;
 };
 
-export type FeedEventDetails = QuestCompletedDetails | AchievementUnlockedDetails | QuestCreatedDetails;
+export type ZoneLeaderboardRow = {
+  rank: number;
+  userId: number;
+  alias: string;
+  level: number | null;
+  photoUrl: string | null;
+  rating: number;
+};
+
+/** A zone's standings for a week or month that just ended. */
+export type ZoneLeaderboardDetails = {
+  zoneId: number;
+  zoneSlug: string;
+  zoneName: string;
+  period: 'weekly' | 'monthly';
+  periodKey: string;
+  players: number;
+  totalRating: number;
+  top: ZoneLeaderboardRow[];
+};
+
+export type FeedEventDetails = QuestCompletedDetails | AchievementUnlockedDetails | QuestCreatedDetails | ZoneLeaderboardDetails;
 
 /** A single happening (one user's quest completion / achievement unlock). */
 export type FeedEvent = {
@@ -88,6 +109,9 @@ export function feedEventTitle(details: FeedEventDetails, type: FeedEventType): 
     const d = details as QuestCreatedDetails;
     return d.questTitle;
   }
+  if (type === 'zone_leaderboard') {
+    return `ტოპ 3 · ${(details as ZoneLeaderboardDetails).zoneName}`;
+  }
   const a = details as AchievementUnlockedDetails;
   return a.milestoneName || a.achievementName;
 }
@@ -99,6 +123,9 @@ export function feedEventPreviewImage(details: FeedEventDetails, type: FeedEvent
   }
   if (type === 'quest_created') {
     return (details as QuestCreatedDetails).characterAvatar ?? null;
+  }
+  if (type === 'zone_leaderboard') {
+    return (details as ZoneLeaderboardDetails).top[0]?.photoUrl ?? null;
   }
   return (details as AchievementUnlockedDetails).imageUrl ?? null;
 }

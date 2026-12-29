@@ -16,11 +16,12 @@ import { useLayout } from '@/lib/layout';
 type Tab = ZoneTabId;
 
 export default function ZoneScreen() {
-  const { slug } = useLocalSearchParams<{ slug: string }>();
+  // `tab` and `period` deep-link to a leaderboard, e.g. from the feed's "ამბები"
+  const { slug, tab: initialTab, period } = useLocalSearchParams<{ slug: string; tab?: string; period?: string }>();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { gutter } = useLayout();
-  const [tab, setTab] = useState<Tab>('feed');
+  const [tab, setTab] = useState<Tab>(initialTab === 'leaderboard' ? 'leaderboard' : 'feed');
 
   const { data: meta, isLoading, isError, refetch } = useQuery({
     queryKey: ['zone-meta', slug],
@@ -98,7 +99,7 @@ export default function ZoneScreen() {
     <View className="flex-1 bg-zinc-50 dark:bg-zinc-950">
       <KeyboardScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: insets.bottom + 16, paddingHorizontal: gutter }}>
         {header}
-        {tab === 'leaderboard' ? <LeaderboardTab slug={slug} /> : null}
+        {tab === 'leaderboard' ? <LeaderboardTab slug={slug} initialPeriod={period} /> : null}
         {tab === 'quests' ? <QuestsTab slug={slug} /> : null}
         {tab === 'manage' ? <ManageTab slug={slug} /> : null}
       </KeyboardScrollView>

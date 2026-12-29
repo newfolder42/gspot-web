@@ -16,8 +16,8 @@ export async function loadFeedEventStrip(): Promise<{ bubbles: FeedEventBubble[]
   if (!user) return { bubbles: [], own: [] };
 
   const [bubbles, own] = await Promise.all([
-    getFeedEventBubbles(user.userId),
-    getOwnFeedEvents(user.userId),
+    getFeedEventBubbles(user.userId, { leaderboards: true }),
+    getOwnFeedEvents(user.userId, { leaderboards: true }),
   ]);
 
   return { bubbles, own };

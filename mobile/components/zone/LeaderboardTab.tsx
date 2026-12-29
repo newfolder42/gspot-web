@@ -41,9 +41,9 @@ function Podium({ top3 }: { top3: (LeaderboardEntry | undefined)[] }) {
   );
 }
 
-export function LeaderboardTab({ slug }: { slug: string }) {
+export function LeaderboardTab({ slug, initialPeriod }: { slug: string; initialPeriod?: string }) {
   const router = useRouter();
-  const [period, setPeriod] = useState<string | undefined>(undefined);
+  const [period, setPeriod] = useState<string | undefined>(initialPeriod);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['zone-leaderboard', slug, period ?? 'total'],
