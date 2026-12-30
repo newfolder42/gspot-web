@@ -283,7 +283,7 @@ async function listUserZones(userId: number, statuses: string[]): Promise<ZoneBa
              from zone_members zm
              where zm.zone_id = z.id and zm.user_id = $1 and zm.status = any($2::text[])
            )
-       order by case when z.slug = 'public' then 0 else 1 end, z.name asc`,
+       order by case when z.slug = 'public' then 0 else 1 end, z.slug asc`,
       [userId, statuses]
     );
 

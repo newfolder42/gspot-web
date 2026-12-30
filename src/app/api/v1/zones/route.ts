@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
        left join content_store zcb on zcb.reference_type = 'zone' and zcb.reference_id = z.id and zcb.content_type = 'banner'
        LEFT JOIN zone_members zm ON zm.zone_id = z.id AND zm.user_id = $1 AND zm.status = 'active'
        WHERE z.visibility = 'public' AND z.state = 'active'
-       ORDER BY is_member DESC, z.slug ASC`,
+       ORDER BY is_member DESC, CASE WHEN z.slug = 'public' THEN 0 ELSE 1 END, z.slug ASC`,
       [auth.user.userId]
     );
 
