@@ -22,6 +22,9 @@ type Coords = { latitude: number; longitude: number };
  */
 export default function GuestGuess({ posts, compact = false }: { posts: GuestDemoPost[]; compact?: boolean }) {
   const [index, setIndex] = useState(0);
+  // Every map created is billed, and most visitors never guess: on the home page it waits to be
+  // asked for. The welcome flow is seen once per account, so there it opens straight away.
+  const [mapOpen, setMapOpen] = useState(compact);
   const [pick, setPick] = useState<Coords | null>(null);
   const [sending, setSending] = useState(false);
   const [distance, setDistance] = useState<number | null>(null);
@@ -33,6 +36,7 @@ export default function GuestGuess({ posts, compact = false }: { posts: GuestDem
   const lockedRef = useRef(false);
 
   useEffect(() => {
+    if (!mapOpen) return;
     let cancelled = false;
 
     loadMapboxAssets(() => {
@@ -90,7 +94,7 @@ export default function GuestGuess({ posts, compact = false }: { posts: GuestDem
       mapRef.current = null;
       markerRef.current = null;
     };
-  }, []);
+  }, [mapOpen]);
 
   const post = posts[index];
 
@@ -146,7 +150,22 @@ export default function GuestGuess({ posts, compact = false }: { posts: GuestDem
           </ZoomableImage>
         </div>
         <div className={`overflow-hidden rounded-lg ${compact ? 'h-56' : 'h-72 lg:col-span-2 lg:h-auto'}`}>
-          <div ref={containerRef} className="h-full w-full bg-zinc-200 dark:bg-zinc-900" />
+          {mapOpen ? (
+            <div ref={containerRef} className="h-full w-full bg-zinc-200 dark:bg-zinc-900" />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setMapOpen(true)}
+              className="relative flex h-full w-full items-center justify-center bg-zinc-200 p-4 transition-colors hover:bg-zinc-300 dark:bg-zinc-900 dark:hover:bg-zinc-800"
+            >
+              {/* A drawing of the border, not a map tile: it costs nothing to show. */}
+              <Image src="/georgia-outline.svg" alt="" fill unoptimized className="object-contain p-4" />
+              <span className="relative inline-flex items-center gap-2 rounded-md bg-teal-500 px-5 py-2 text-black">
+                <MapPinIcon className="h-4 w-4" />
+                რუკის გახსნა
+              </span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -170,7 +189,7 @@ export default function GuestGuess({ posts, compact = false }: { posts: GuestDem
               <span className={`text-sm ${problem ? 'text-red-600 dark:text-red-400' : 'text-zinc-500 dark:text-zinc-400'}`}>
                 {problem === 'outside' && 'ლოკაცია უნდა იყოს საქართველოში'}
                 {problem === 'failed' && 'შეცდომა მოხდა. სცადე თავიდან.'}
-                {!problem && !pick && 'მონიშნე ადგილი რუკაზე'}
+                {!problem && !pick && mapOpen && 'მონიშნე ადგილი რუკაზე'}
               </span>
               <button
                 type="button"
