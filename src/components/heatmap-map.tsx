@@ -10,7 +10,7 @@ declare global {
   }
 }
 
-function loadMapboxAssets(onReady: () => void) {
+export function loadMapboxAssets(onReady: () => void) {
   if (!document.querySelector('link[href*="mapbox-gl.css"]')) {
     const link = document.createElement('link');
     link.href = 'https://api.mapbox.com/mapbox-gl-js/v3.20.0/mapbox-gl.css';

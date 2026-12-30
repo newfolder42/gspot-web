@@ -55,6 +55,14 @@ export type PostImageVariants = {
   feed: string;
 };
 
+/** A photo a logged-out visitor can try to place. Nothing in it may hint at the answer. */
+export type GuestDemoPost = {
+  id: number;
+  author: string;
+  image: string;
+  guessCount: number;
+};
+
 export type GpsPostType = PostType & {
   type: 'gps-photo';
   image: string;
