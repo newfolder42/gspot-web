@@ -159,7 +159,12 @@ export default function GuestGuess({ posts, compact = false }: { posts: GuestDem
           </span>
         </div>
 
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-3" aria-live="polite">
+        {/* On its own row where space is short, whatever it holds: otherwise placing the pin
+            drops the hint and the button jumps up beside the author, out from under the thumb. */}
+        <div
+          className={`ml-auto flex min-h-10 w-full flex-wrap items-center justify-end gap-3 ${compact ? '' : 'sm:w-auto'}`}
+          aria-live="polite"
+        >
           {distance === null ? (
             <>
               <span className={`text-sm ${problem ? 'text-red-600 dark:text-red-400' : 'text-zinc-500 dark:text-zinc-400'}`}>

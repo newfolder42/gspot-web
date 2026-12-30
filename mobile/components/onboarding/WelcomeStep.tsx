@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import MapboxGL from '@rnmapbox/maps';
 import { Feather } from '@expo/vector-icons';
@@ -8,7 +8,7 @@ import { PinchZoomImage } from '@/components/ui/ZoomableImage';
 import { useTheme } from '@/constants/colors';
 import { formatGuessDistance } from '@/lib/guessIndex';
 import { useLayout } from '@/lib/layout';
-import { mapMaxBounds, mapMaxZoom, mapPinColors } from '@/lib/map';
+import { fitCamera, mapMaxBounds, mapMaxZoom, mapPinColors } from '@/lib/map';
 import { onboardingApi, type DemoPost } from '@/lib/onboarding';
 
 MapboxGL.setAccessToken(process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN ?? '');
@@ -43,6 +43,14 @@ function TryGuess({ post, padding }: { post: DemoPost; padding: number }) {
   const [distance, setDistance] = useState<number | null>(null);
   const [problem, setProblem] = useState<'outside' | 'failed' | null>(null);
   const locked = sending || distance !== null;
+
+  // Opens on the whole country. As on the other maps, the fit is worked out from the view's
+  // measured size, so the map is mounted only once that is known.
+  const [mapSize, setMapSize] = useState<{ width: number; height: number } | null>(null);
+  const camera = useMemo(
+    () => mapSize && fitCamera([mapMaxBounds.sw, mapMaxBounds.ne], mapSize, 8, mapMaxZoom),
+    [mapSize]
+  );
 
   const place = (e: GeoJSON.Feature<GeoJSON.Point>) => {
     if (locked) return;
@@ -81,35 +89,39 @@ function TryGuess({ post, padding }: { post: DemoPost; padding: number }) {
           <PinchZoomImage uri={post.image} style={{ flex: 1 }} />
         </View>
 
-        <View className="flex-1 rounded-xl overflow-hidden">
-          <MapboxGL.MapView
-            style={{ flex: 1 }}
-            styleURL="mapbox://styles/mapbox/standard-satellite"
-            onPress={place}
-            // A TextureView follows the step's slide-in and the rounded corners; a surface does not.
-            surfaceView={false}
-            pitchEnabled={false}
-            rotateEnabled={false}
-            attributionEnabled={false}
-            logoEnabled={false}
-          >
-            <MapboxGL.Camera
-              defaultSettings={{ bounds: mapMaxBounds }}
-              maxZoomLevel={mapMaxZoom}
-            />
+        <View
+          className="flex-1 rounded-xl overflow-hidden bg-zinc-200 dark:bg-zinc-900"
+          onLayout={(e) =>
+            setMapSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })
+          }
+        >
+          {camera ? (
+            <MapboxGL.MapView
+              style={{ flex: 1 }}
+              styleURL="mapbox://styles/mapbox/standard-satellite"
+              onPress={place}
+              // A TextureView follows the step's slide-in and the rounded corners; a surface does not.
+              surfaceView={false}
+              pitchEnabled={false}
+              rotateEnabled={false}
+              attributionEnabled={false}
+              logoEnabled={false}
+            >
+              <MapboxGL.Camera defaultSettings={camera} maxZoomLevel={mapMaxZoom} />
 
-            {pick ? (
-              <MapboxGL.PointAnnotation
-                id="demo-guess-marker"
-                coordinate={pick}
-                anchor={MAP_PIN_ANCHOR}
-                draggable={!locked}
-                onDragEnd={place}
-              >
-                <MapPin color={mapPinColors.pick} />
-              </MapboxGL.PointAnnotation>
-            ) : null}
-          </MapboxGL.MapView>
+              {pick ? (
+                <MapboxGL.PointAnnotation
+                  id="demo-guess-marker"
+                  coordinate={pick}
+                  anchor={MAP_PIN_ANCHOR}
+                  draggable={!locked}
+                  onDragEnd={place}
+                >
+                  <MapPin color={mapPinColors.pick} />
+                </MapboxGL.PointAnnotation>
+              ) : null}
+            </MapboxGL.MapView>
+          ) : null}
         </View>
       </View>
 
