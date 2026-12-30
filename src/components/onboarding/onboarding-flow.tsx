@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { completeOnboardingAction } from "@/actions/onboarding";
 import type { OnboardingZone } from "@/types/onboarding";
+import type { GuestDemoPost } from "@/types/post";
 import WelcomeStep from "./welcome-step";
 import ZonesStep from "./zones-step";
 import ReadyStep from "./ready-step";
@@ -10,13 +11,15 @@ import ReadyStep from "./ready-step";
 type Props = {
   alias: string;
   zones: OnboardingZone[];
+  /** Photos for the welcome step to offer a try at. */
+  demoPosts: GuestDemoPost[];
   /** Same-site path to open once the flow is finished. */
   next: string;
 };
 
 type Step = { key: string; node: ReactNode };
 
-export default function OnboardingFlow({ alias, zones, next }: Props) {
+export default function OnboardingFlow({ alias, zones, demoPosts, next }: Props) {
   const [index, setIndex] = useState(0);
   const [joinedIds, setJoinedIds] = useState<Set<number>>(() => new Set());
   const [finishing, setFinishing] = useState(false);
@@ -25,7 +28,7 @@ export default function OnboardingFlow({ alias, zones, next }: Props) {
   // To add a page, drop a step in here. A step with nothing to show is left out rather
   // than rendered empty (no joinable zones left -> no zones step).
   const steps: Step[] = [
-    { key: "welcome", node: <WelcomeStep /> },
+    { key: "welcome", node: <WelcomeStep posts={demoPosts} /> },
     ...(zones.length > 0
       ? [{
           key: "zones",

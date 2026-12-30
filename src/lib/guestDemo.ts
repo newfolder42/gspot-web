@@ -1,12 +1,15 @@
 /**
- * The "where is this?" round a logged-out visitor can play on the home page.
+ * The "where is this?" try a newcomer gets: on the home page when logged out, and as the
+ * first step of the welcome flow (web and app).
  *
- * No "use server" here on purpose: getGuestDemoAnswer returns a photo's true location,
+ * No "use server" here on purpose: getGuestDemoAnswer reads a photo's true location,
  * so nothing in this file may be callable from the browser.
  */
 import { query } from '@/lib/db';
 import { logerror } from '@/lib/logger';
-import type { GuestDemoPost } from '@/types/post';
+import { isInGeorgia } from '@/lib/geo';
+import { haversineMeters } from '@/lib/gpsPhotoGuessScore';
+import type { GuestDemoPost, GuestGuessResult } from '@/types/post';
 
 // Only the most-guessed public photos are ever offered. A guest can retry as often as they
 // like, so a spot in this pool can be narrowed down by repeated tries; keeping to photos that
@@ -56,7 +59,7 @@ export async function getGuestDemoPosts(): Promise<GuestDemoPost[]> {
 }
 
 /** The true location of a photo in the pool; `null` for any other post. */
-export async function getGuestDemoAnswer(postId: number): Promise<{ latitude: number; longitude: number } | null> {
+async function getGuestDemoAnswer(postId: number): Promise<{ latitude: number; longitude: number } | null> {
   try {
     const res = await query(
       `with pool as (${poolSql})
@@ -75,4 +78,31 @@ export async function getGuestDemoAnswer(postId: number): Promise<{ latitude: nu
     await logerror('getGuestDemoAnswer error', [err]);
     return null;
   }
+}
+
+// Coarse on purpose: an exact figure would give the spot away in three tries.
+// This slows that down, it does not prevent it.
+function roundDistance(meters: number): number {
+  if (meters < 100) return 0;
+  if (meters < 1000) return Math.round(meters / 100) * 100;
+  if (meters < 10000) return Math.round(meters / 500) * 500;
+  return Math.round(meters / 1000) * 1000;
+}
+
+/**
+ * How far off a try at one of the pool photos was. Nothing is saved, and only the rounded
+ * distance goes back — never the photo's location. A distance of 0 means under 100 m.
+ * `null` when the post is not in the pool. Arguments come straight from the client.
+ */
+export async function scoreGuestGuess(
+  postId: number,
+  guess: { latitude: number; longitude: number }
+): Promise<GuestGuessResult | null> {
+  if (!isInGeorgia(guess?.latitude, guess?.longitude)) return { outside: true };
+  if (!Number.isInteger(postId)) return null;
+
+  const answer = await getGuestDemoAnswer(postId);
+  if (!answer) return null;
+
+  return { distance: roundDistance(haversineMeters(answer, guess)) };
 }

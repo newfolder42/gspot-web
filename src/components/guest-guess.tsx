@@ -14,8 +14,13 @@ import type { GuestDemoPost } from '@/types/post';
 
 type Coords = { latitude: number; longitude: number };
 
-/** A real photo and a map: a logged-out visitor places one pin and is told how far off it was. */
-export default function GuestGuess({ posts }: { posts: GuestDemoPost[] }) {
+/**
+ * A real photo and a map: a newcomer places one pin and is told how far off it was.
+ *
+ * `compact` is the welcome flow's version: stacked to fit its narrow card, one photo, and
+ * nothing that leads away from the flow (no next photo, sign-up or profile link).
+ */
+export default function GuestGuess({ posts, compact = false }: { posts: GuestDemoPost[]; compact?: boolean }) {
   const [index, setIndex] = useState(0);
   const [pick, setPick] = useState<Coords | null>(null);
   const [sending, setSending] = useState(false);
@@ -121,29 +126,33 @@ export default function GuestGuess({ posts }: { posts: GuestDemoPost[] }) {
 
   return (
     <div>
-      <div className="grid gap-2 lg:h-[28rem] lg:grid-cols-5">
-        <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-zinc-200 dark:bg-zinc-900 lg:col-span-3 lg:aspect-auto">
+      <div className={compact ? 'grid gap-2' : 'grid gap-2 lg:h-[28rem] lg:grid-cols-5'}>
+        <div
+          className={`relative overflow-hidden rounded-lg bg-zinc-200 ${
+            compact ? 'h-52 dark:bg-zinc-950' : 'aspect-[4/3] dark:bg-zinc-900 lg:col-span-3 lg:aspect-auto'
+          }`}
+        >
           {/* Keyed so the next photo does not open already zoomed in. */}
           <ZoomableImage key={post.id} className="h-full w-full">
             <Image
               src={post.image}
               alt={`'${post.author}-მომხმარებლის სურათი`}
               fill
-              sizes="(min-width: 1024px) 40rem, 100vw"
+              sizes={compact ? '(min-width: 512px) 28rem, 100vw' : '(min-width: 1024px) 40rem, 100vw'}
               loading="eager"
               fetchPriority="high"
               className="object-contain"
             />
           </ZoomableImage>
         </div>
-        <div className="h-72 overflow-hidden rounded-lg lg:col-span-2 lg:h-auto">
+        <div className={`overflow-hidden rounded-lg ${compact ? 'h-56' : 'h-72 lg:col-span-2 lg:h-auto'}`}>
           <div ref={containerRef} className="h-full w-full bg-zinc-200 dark:bg-zinc-900" />
         </div>
       </div>
 
       <div className="mt-3 flex min-h-10 flex-wrap items-center gap-x-4 gap-y-3">
         <div className="flex items-center gap-3 text-sm text-zinc-500 dark:text-zinc-400">
-          <UserLink alias={post.author} />
+          {compact ? <span className="font-semibold">&apos;{post.author}</span> : <UserLink alias={post.author} />}
           <span className="flex items-center gap-1">
             <MapPinIcon className="h-4 w-4" />
             {post.guessCount}
@@ -173,7 +182,7 @@ export default function GuestGuess({ posts }: { posts: GuestDemoPost[] }) {
               <span className="text-lg font-semibold">
                 {distance === 0 ? '100 მ-ზე ახლოს ხარ!' : `მანძილი: ~${formatGuessDistance(distance)}`}
               </span>
-              {posts.length > 1 && (
+              {!compact && posts.length > 1 && (
                 <button
                   type="button"
                   onClick={next}
@@ -182,7 +191,7 @@ export default function GuestGuess({ posts }: { posts: GuestDemoPost[] }) {
                   შემდეგი
                 </button>
               )}
-              <SignUpButton />
+              {!compact && <SignUpButton />}
             </>
           )}
         </div>

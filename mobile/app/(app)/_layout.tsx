@@ -131,6 +131,7 @@ export default function AppLayout() {
       <OnboardingFlow
         alias={user.alias}
         zones={onboarding.data.zones}
+        demoPosts={onboarding.data.demoPosts}
         onFinish={async () => {
           await onboardingApi.complete();
           // Flips the gate above without another request.

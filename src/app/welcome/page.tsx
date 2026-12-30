@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import OnboardingFlow from "@/components/onboarding/onboarding-flow";
 import { getCurrentUser } from "@/lib/session";
 import { getOnboardingZones, isOnboardingCompleted, safeNextPath } from "@/lib/onboarding";
+import { getGuestDemoPosts } from "@/lib/guestDemo";
 import { APP_NAME } from "@/types/constants";
 
 export const metadata: Metadata = {
@@ -23,7 +24,7 @@ export default async function WelcomePage({ searchParams }: Props) {
   // Already through it (or an account from before the flow existed): nothing to show.
   if (await isOnboardingCompleted(user.userId)) redirect(next);
 
-  const zones = await getOnboardingZones(user.userId);
+  const [zones, demoPosts] = await Promise.all([getOnboardingZones(user.userId), getGuestDemoPosts()]);
 
-  return <OnboardingFlow alias={user.alias} zones={zones} next={next} />;
+  return <OnboardingFlow alias={user.alias} zones={zones} demoPosts={demoPosts} next={next} />;
 }

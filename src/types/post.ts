@@ -55,7 +55,10 @@ export type PostImageVariants = {
   feed: string;
 };
 
-/** A photo a logged-out visitor can try to place. Nothing in it may hint at the answer. */
+/** How far off a try at a demo photo was (metres, rounded), or that the pin left the country. */
+export type GuestGuessResult = { distance: number } | { outside: true };
+
+/** A photo a newcomer can try to place. Nothing in it may hint at the answer. */
 export type GuestDemoPost = {
   id: number;
   author: string;

@@ -5,7 +5,7 @@ import { ScreenLayout } from '@/components/ui/ScreenLayout';
 import { SideInsets } from '@/components/ui/SideInsets';
 import { Colors, useTheme } from '@/constants/colors';
 import { FORM_MAX_WIDTH, useLayout } from '@/lib/layout';
-import type { OnboardingZone } from '@/lib/onboarding';
+import type { DemoPost, OnboardingZone } from '@/lib/onboarding';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { WelcomeStep } from './WelcomeStep';
 import { ZonesStep } from './ZonesStep';
@@ -14,6 +14,8 @@ import { ReadyStep } from './ReadyStep';
 type Props = {
   alias: string;
   zones: OnboardingZone[];
+  /** Photos for the welcome step; it offers a try at the first. */
+  demoPosts?: DemoPost[];
   /** Records the flow as finished. Rejects when that could not be saved. */
   onFinish: () => Promise<void>;
 };
@@ -116,7 +118,7 @@ function Dot({ active, reduceMotion }: { active: boolean; reduceMotion: boolean 
  *
  * Mirrors web components/onboarding/onboarding-flow.
  */
-export function OnboardingFlow({ alias, zones: offeredZones, onFinish }: Props) {
+export function OnboardingFlow({ alias, zones: offeredZones, demoPosts, onFinish }: Props) {
   const { gutterFor } = useLayout();
   const padding = gutterFor(FORM_MAX_WIDTH) + BASE_PADDING;
   const reduceMotion = useReducedMotion();
@@ -124,6 +126,7 @@ export function OnboardingFlow({ alias, zones: offeredZones, onFinish }: Props) 
   // Snapshot: joining takes a zone off the server's list, so a refetch mid-flow would
   // make the rows the user just joined vanish.
   const [zones] = useState(offeredZones);
+  const [demoPost] = useState(demoPosts?.[0]);
   const [index, setIndex] = useState(0);
   // Which way the last move went; null until the first move, so the opening step is not
   // animated in.
@@ -135,7 +138,7 @@ export function OnboardingFlow({ alias, zones: offeredZones, onFinish }: Props) 
   // To add a page, drop a step in here. A step with nothing to show is left out rather
   // than rendered empty (no joinable zones left -> no zones step).
   const steps: Step[] = [
-    { key: 'welcome', node: <WelcomeStep padding={padding} /> },
+    { key: 'welcome', node: <WelcomeStep post={demoPost} padding={padding} /> },
     ...(zones.length > 0
       ? [{
           key: 'zones',
