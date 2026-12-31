@@ -24,7 +24,7 @@ export async function addApprover(_prev: ActionState, formData: FormData): Promi
     if (!user) return fail('მომხმარებელი ვერ მოიძებნა');
 
     const member = await query(
-      `select 1 from zone_quest_characters zc
+      `select 1 from characters zc
        join zone_members m on m.zone_id = zc.zone_id and m.user_id = $2 and m.status = 'active'
        where zc.id = $1`,
       [characterId, user.id]

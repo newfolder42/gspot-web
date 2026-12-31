@@ -120,7 +120,7 @@ export async function getItems(): Promise<ItemRow[]> {
                        order by h.sort_order, zc.id
                      )
               from item_trade_hints h
-              join zone_quest_characters zc on zc.id = h.character_id
+              join characters zc on zc.id = h.character_id
               join zones z on z.id = zc.zone_id
               where h.item_id = i.id
             ), '[]'::json) as trade_hints
@@ -136,7 +136,7 @@ export async function getItems(): Promise<ItemRow[]> {
 export async function getCharacterOptions(): Promise<CharacterOption[]> {
   const res = await query<CharacterOption>(
     `select zc.id::int as id, zc.name, z.name as zone_name
-     from zone_quest_characters zc
+     from characters zc
      join zones z on z.id = zc.zone_id
      order by z.name, zc.name, zc.id`
   );

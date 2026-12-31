@@ -7,7 +7,7 @@ reputation are not built.
 
 ## Characters and places
 
-A character is a zone's quest character (`zone_quest_characters`, created in the app with a
+A character is a zone's quest character (`characters`, created in the app with a
 quest). It appears on the map through rows of `character_locations`: a point and `range_m`,
 how close a user has to stand to trade with it there (default 30 m). A character may have any
 number of places, several of them live at once.
@@ -17,7 +17,7 @@ Curate them in the admin (`admin/`, `/characters`) or in SQL:
 ```sql
 INSERT INTO character_locations (character_id, name, latitude, longitude, range_m)
 SELECT c.id, 'Dressup, რუსთაველი', 41.7010, 44.7950, 30
-FROM zone_quest_characters c
+FROM characters c
 JOIN zones z ON z.id = c.zone_id
 WHERE z.slug = 'dressup' AND c.slug = 'dressup-character';
 ```
@@ -84,7 +84,7 @@ and make a new one. The admin only lets you change its name, stock, limit, dates
 -- 3 rocks for 1 wood, at most 5 times a day
 WITH o AS (
   INSERT INTO trade_offers (character_id, per_user_limit, limit_period)
-  SELECT id, 5, 'day' FROM zone_quest_characters WHERE slug = 'stone-trader'
+  SELECT id, 5, 'day' FROM characters WHERE slug = 'stone-trader'
   RETURNING id
 )
 INSERT INTO trade_offer_lines (offer_id, side, item_id, quantity)
@@ -163,7 +163,7 @@ thing for currency (`manual`, with `real_cost`).
 WITH o AS (
   INSERT INTO trade_offers (character_id, mode, real_reward, stock_total, per_user_limit, limit_period)
   SELECT id, 'manual', '10 ლარიანი ვაუჩერი', 100, 1, 'lifetime'
-  FROM zone_quest_characters WHERE slug = 'dressup-character'
+  FROM characters WHERE slug = 'dressup-character'
   RETURNING id
 )
 INSERT INTO trade_offer_currency_lines (offer_id, side, currency_id, amount)

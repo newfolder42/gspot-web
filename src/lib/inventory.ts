@@ -62,7 +62,7 @@ const TRADE_COLUMNS = `i.tradable,
                   order by h.sort_order, zc.id
                 )
          from item_trade_hints h
-         join zone_quest_characters zc on zc.id = h.character_id
+         join characters zc on zc.id = h.character_id
          join zones z on z.id = zc.zone_id
          where h.item_id = i.id and z.state = 'active'
        ) end as trade_hints`;

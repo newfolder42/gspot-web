@@ -42,7 +42,7 @@ export async function getMapCharacters(
                 where p.location_id = l.id
               ), '[]'::json) as periods
        from character_locations l
-       join zone_quest_characters zc on zc.id = l.character_id
+       join characters zc on zc.id = l.character_id
        join zones z on z.id = zc.zone_id
        where l.status = 'active' and z.state = 'active'
          and (z.visibility = 'public' or exists (

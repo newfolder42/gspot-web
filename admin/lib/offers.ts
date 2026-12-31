@@ -97,7 +97,7 @@ export async function getOffers(): Promise<OfferRow[]> {
             (select count(distinct t.user_id)::int from trades t
               where t.offer_id = o.id and t.status = 'completed') as trader_count
      from trade_offers o
-     join zone_quest_characters zc on zc.id = o.character_id
+     join characters zc on zc.id = o.character_id
      join zones z on z.id = zc.zone_id
      order by o.id desc`
   );
@@ -185,7 +185,7 @@ export async function getTrades(
      join users u on u.id = t.user_id
      left join users r on r.id = t.reviewed_by
      left join trade_offers o on o.id = t.offer_id
-     left join zone_quest_characters zc on zc.id = t.character_id
+     left join characters zc on zc.id = t.character_id
      left join zones z on z.id = t.zone_id
      where ($1::bigint is null or t.user_id = $1)
        and ($2::int is null or t.offer_id = $2)
@@ -237,7 +237,7 @@ export async function getCharacterApprovers(): Promise<CharacterApproversRow[]> 
               join users u on u.id = m.user_id
               where m.zone_id = zc.zone_id and m.status = 'active' and m.role in ('owner', 'admin')
             ), '[]'::json) as staff
-     from zone_quest_characters zc
+     from characters zc
      join zones z on z.id = zc.zone_id
      order by manual_offers desc, z.name, zc.name, zc.id`
   );

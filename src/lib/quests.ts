@@ -66,7 +66,7 @@ export async function getZoneQuests(zoneId: number, userId: number | null): Prom
          order by uq.accepted_at desc, uq.id desc
          limit 1
        ) uq on true
-       left join zone_quest_characters zc on zc.id = zq.character_id
+       left join characters zc on zc.id = zq.character_id
        left join user_xp ux on ux.user_id = $2
        where zq.zone_id = $1 and zq.status = 'active'`,
       [zoneId, userId]
@@ -598,7 +598,7 @@ export async function getZoneQuestsPendingModeration(zoneId: number): Promise<Qu
        from zone_quests zq
        join user_quests uq on uq.quest_id = zq.id
        join user_quest_objectives uqo on uqo.user_quest_id = uq.id and uqo.status = 'pending_review'
-       left join zone_quest_characters zc on zc.id = zq.character_id
+       left join characters zc on zc.id = zq.character_id
        where zq.zone_id = $1
        group by zq.id, zq.title, zc.name, zc.avatar_url
        order by max(uqo.submitted_at) asc`,
@@ -715,7 +715,7 @@ export async function getQuestPhotosByAuthorAlias(questId: number, userAlias: st
 export async function getZoneQuestCharacters(zoneId: number): Promise<ZoneQuestCharacterType[]> {
   try {
     const res = await query(
-      `select * from zone_quest_characters where zone_id = $1 order by created_at asc`,
+      `select * from characters where zone_id = $1 order by created_at asc`,
       [zoneId]
     );
     return res.rows.map((r: any) => ({
@@ -736,7 +736,7 @@ export async function getZoneQuestCharacters(zoneId: number): Promise<ZoneQuestC
 
 export async function getQuestCharacter(characterId: number): Promise<ZoneQuestCharacterType | null> {
   try {
-    const res = await query(`select * from zone_quest_characters where id = $1 limit 1`, [characterId]);
+    const res = await query(`select * from characters where id = $1 limit 1`, [characterId]);
     if (res.rows.length === 0) return null;
     const r = res.rows[0];
     return {
@@ -758,7 +758,7 @@ export async function getQuestCharacter(characterId: number): Promise<ZoneQuestC
 export async function getZoneQuestCharacterBySlug(zoneId: number, slug: string): Promise<ZoneQuestCharacterType | null> {
   try {
     const res = await query(
-      `select * from zone_quest_characters where zone_id = $1 and slug = $2 limit 1`,
+      `select * from characters where zone_id = $1 and slug = $2 limit 1`,
       [zoneId, slug]
     );
     if (res.rows.length === 0) return null;
@@ -785,7 +785,7 @@ async function generateUniqueCharacterSlug(zoneId: number, name: string): Promis
   let suffix = 2;
   while (true) {
     const res = await query(
-      `select 1 from zone_quest_characters where zone_id = $1 and slug = $2 limit 1`,
+      `select 1 from characters where zone_id = $1 and slug = $2 limit 1`,
       [zoneId, candidate]
     );
     if (res.rows.length === 0) return candidate;
@@ -812,7 +812,7 @@ export async function getUserQuestLog(userId: number): Promise<UserQuestLogEntry
          from user_quests uq
          join zone_quests zq on zq.id = uq.quest_id
          join zones z on z.id = zq.zone_id
-         left join zone_quest_characters zc on zc.id = zq.character_id
+         left join characters zc on zc.id = zq.character_id
          where uq.user_id = $1
          order by uq.quest_id, uq.status, uq.accepted_at desc, uq.id desc
        ) log
@@ -865,7 +865,7 @@ export async function getUserAvailableQuests(userId: number): Promise<AvailableQ
        join zones z on z.id = zq.zone_id
        join zone_members zm on zm.zone_id = zq.zone_id and zm.user_id = $1
             and zm.status = 'active' and zm.role = 'member'
-       left join zone_quest_characters zc on zc.id = zq.character_id
+       left join characters zc on zc.id = zq.character_id
        left join user_xp ux on ux.user_id = $1
        where zq.status = 'active'
          and (zq.end_date is null or zq.end_date >= now())
@@ -939,7 +939,7 @@ export async function createQuestCharacter(input: CreateQuestCharacterInput): Pr
   try {
     const slug = await generateUniqueCharacterSlug(input.zoneId, input.name);
     const res = await query(
-      `INSERT INTO zone_quest_characters (zone_id, name, slug, avatar_url, description, created_by)
+      `INSERT INTO characters (zone_id, name, slug, avatar_url, description, created_by)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING *`,
       [input.zoneId, input.name, slug, input.avatarUrl, input.description, input.createdBy]

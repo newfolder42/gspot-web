@@ -41,7 +41,7 @@ export async function getCharacterLocations(): Promise<CharacterLocationRow[]> {
               where p.location_id = l.id
             ), '[]'::json) as periods
      from character_locations l
-     join zone_quest_characters zc on zc.id = l.character_id
+     join characters zc on zc.id = l.character_id
      join zones z on z.id = zc.zone_id
      order by l.id desc`
   );

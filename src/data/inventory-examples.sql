@@ -69,7 +69,7 @@ UPDATE items SET tradable = true, lifetime_limit = 1 WHERE alias = 'dressup-vouc
 -- Where the bag says to take it ("zone » character"). Optional, one row per place.
 INSERT INTO item_trade_hints (item_id, character_id, sort_order)
 SELECT i.id, c.id, 10
-FROM items i, zone_quest_characters c
+FROM items i, characters c
 JOIN zones z ON z.id = c.zone_id
 WHERE i.alias = 'dressup-voucher' AND z.slug = 'dressup' AND c.slug = 'dressup-character'
 ON CONFLICT DO NOTHING;

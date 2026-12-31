@@ -262,7 +262,7 @@ async function selectRecords(tail: string, params: unknown[]): Promise<TradeReco
             ${termCurrenciesSql('rewards')} as currency_rewards
      from trades t
      join users u on u.id = t.user_id
-     left join zone_quest_characters zc on zc.id = t.character_id
+     left join characters zc on zc.id = t.character_id
      left join zones z on z.id = t.zone_id
      ${tail}`,
     params
@@ -305,12 +305,12 @@ export async function getTradeLists(userId: number): Promise<TradeListsType> {
     query(
       `select exists (
          select 1 from character_approvers a
-         join zone_quest_characters zc on zc.id = a.character_id
+         join characters zc on zc.id = a.character_id
          join zone_members m on m.zone_id = zc.zone_id and m.user_id = a.user_id and m.status = 'active'
          where a.user_id = $1
        ) or exists (
          select 1 from zone_members m
-         join zone_quest_characters zc on zc.zone_id = m.zone_id
+         join characters zc on zc.zone_id = m.zone_id
          join trade_offers o on o.character_id = zc.id and o.mode = 'manual'
          where m.user_id = $1 and m.status = 'active' and m.role in ('owner', 'admin')
        ) as is_approver`,
@@ -331,7 +331,7 @@ export async function getTradeWindow(userId: number, characterId: number): Promi
   const characterRes = await query(
     `select zc.id, zc.name, zc.avatar_url, z.id as zone_id, z.slug as zone_slug, z.name as zone_name,
             z.join_policy, m.status as member_status
-     from zone_quest_characters zc
+     from characters zc
      join zones z on z.id = zc.zone_id
      left join zone_members m on m.zone_id = z.id and m.user_id = $2
      where zc.id = $1 and z.state = 'active'
@@ -525,7 +525,7 @@ async function runTrade(
   const offerRes = await client.query(
     `select ${OFFER_COLUMNS}, o.character_id, z.id as zone_id
      from trade_offers o
-     join zone_quest_characters zc on zc.id = o.character_id
+     join characters zc on zc.id = o.character_id
      join zones z on z.id = zc.zone_id
      where o.id = $1 and z.state = 'active' and ${OFFER_IS_OPEN_SQL}`,
     [offerId]
